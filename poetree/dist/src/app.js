@@ -85,7 +85,7 @@ function follow(i) {
         yes ? "following" : "follow",
       );
 }
-const leaves = () => icon("Leaf", 18) + state.leaves.toLocaleString("en-US");
+const leaves = (amount = account?.leaves ?? 0) => icon("Leaf", 18) + amount.toLocaleString("en-US");
 const unread = (i) => [0, 1, 4].includes(i) && !state.read.includes(i) && allowed(i);
 const countUnread = () => ids().filter(unread).length;
 const badge = (n) => (n ? `<span class="badge">${n}</span>` : "");
@@ -118,7 +118,7 @@ function top() {
   $("#top").innerHTML = `<div class="bar">
  ${button("nav:Home", tree + "Poetree", "brand")}
  <form id="search" role="search">${icon("Search", 21)}<input aria-label="Search Poetree" placeholder="Search poems, people, and more..." value="${safe(query)}" type="search"><kbd>/</kbd></form>
- <div class="actions">${tool("search", "Search", "Search", "small-screen")}${button("wallet", leaves(), "balance", "Leaves wallet")}
+ <div class="actions">${tool("search", "Search", "Search", "small-screen")}${account ? button("wallet", leaves(), "balance", "Leaves wallet") : hasBackend ? "" : button("demoWallet", leaves(state.leaves), "balance", "Demo Leaves wallet")}
  ${button("write:Poem", icon("Feather", 18) + "Write", "primary write")}
  ${tool("notifications", "Bell", "Notifications", state.notified ? "" : "new")}${account ? button("account", avatar(me, 39) + icon("ChevronDown", 16), "account", "Account menu") : button("account", "Log in", "outline auth-entry")}</div></div>`;
   $("#left").innerHTML =
@@ -707,10 +707,10 @@ function navigate(where, refreshLive = true) {
   window.scrollTo(0, 0);
 }
 function run(act) {
-  const [a, v] = act.split(":"),
+  const [a, v, ...extra] = act.split(":"),
     i = Number(v),
     p = item(i);
-  if (Object.hasOwn(poetry.actions, a)) return poetry.actions[a](v);
+  if (Object.hasOwn(poetry.actions, a)) return poetry.actions[a](v, extra.join(":"));
   switch (a) {
     case "latestPoems":
       homeSection = "latest";
@@ -926,10 +926,20 @@ function run(act) {
           ">Send gift</button><small>Preview balance only. No real currency changes hands.</small></form>",
       );
     case "wallet":
+      if (!hasBackend) return run("demoWallet");
+      if (!account) return run("account");
       return show(
         "Leaves wallet",
         '<h1 class="gold">' +
           leaves() +
+          " Leaves</h1>" +
+          "<p>Earn 5 Leaves for your first public comment on another poet’s poem.</p>",
+      );
+    case "demoWallet":
+      return show(
+        "Demo Leaves wallet",
+        '<h1 class="gold">' +
+          leaves(state.leaves) +
           " Leaves</h1><p>Earn 5 Leaves for your first comment on another writer’s poem. Gift Leaves to poets or host a competition.</p><h3>Gift history</h3>" +
           (state.gifts
             .map(([i, n]) => row(people[i][0], "<b>−" + n + "</b>", "suggest"))
@@ -1088,6 +1098,8 @@ document.addEventListener("submit", (e) => {
     }
     case "poem-studio":
       return poetry.publish();
+    case "poem-comment":
+      return poetry.postComment(f.dataset.id);
   }
   panel.close();
   update();
@@ -1138,13 +1150,15 @@ const poetry = createPoetry({
   accountMenu: () => run("account"),
   verifyCountry: countryCheck,
   goHome: () => navigate("Home", false),
+  setLeaves: (value) => {
+    if (account) account.leaves = value;
+  },
 });
 panel.addEventListener("input", (event) => {
   if (event.target.form?.id === "poem-studio") poetry.capture();
 });
 render();
 if (hasBackend) void poetry.load();
-void loadAccount();
 function shared() {
   if (location.hash.startsWith("#poem-")) {
     if (hasBackend) void poetry.open(location.hash.slice(6));
@@ -1154,4 +1168,6 @@ function shared() {
   if (Number.isInteger(id)) reader(id);
 }
 window.addEventListener("hashchange", shared);
-shared();
+void loadAccount().then(() => {
+  if (!panel.open) shared();
+});

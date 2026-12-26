@@ -8,7 +8,9 @@ Choose Log in or Create account to enter the AWS-backed account flow. Cognito ha
 
 Profiles and published poems are saved on AWS. The reading room lists public poems newest first. Use Writing studio to draft, review and publish a poem. The author link opens profile info, including the verified country. The profile response includes the poet’s public name, country, optional bio and optional picture.
 
-Community demo contains the sample feed, social interactions, chat and Leaves. Those features use browser-local storage. Poem bookmarks are also stored in the browser.
+Signed-in members can like or unlike published poems and leave public comments. The first comment a member leaves on another poet’s poem earns 5 Leaves. Later comments on that poem and comments on their own poems earn zero. The live balance is saved on AWS and appears in Leaves wallet.
+
+Community demo uses browser-local storage for the sample feed, chat, gifts and competition fees. Poem bookmarks are also stored in the browser.
 
 To deploy the AWS stack, run `node aws/deploy.mjs` with an authenticated AWS CLI and wait for CloudFormation to finish. Run `node aws/deploy.mjs --outputs` to regenerate the frontend configuration. The defaults target the private Poetree preview and port 4173 for local development. Use `POETREE_SITE`, `POETREE_STACK`, and `AWS_REGION` to configure another environment. The frontend configuration contains public endpoint addresses and the public Cognito client ID.
 

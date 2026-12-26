@@ -90,6 +90,18 @@ const resources = {
     }],
     DeletionProtectionEnabled: true,
   }, retained),
+  Engagement: resource("AWS::DynamoDB::Table", {
+    BillingMode: "PAY_PER_REQUEST",
+    AttributeDefinitions: [
+      { AttributeName: "poemId", AttributeType: "S" },
+      { AttributeName: "entry", AttributeType: "S" },
+    ],
+    KeySchema: [
+      { AttributeName: "poemId", KeyType: "HASH" },
+      { AttributeName: "entry", KeyType: "RANGE" },
+    ],
+    DeletionProtectionEnabled: true,
+  }, retained),
   Logs: resource("AWS::Logs::LogGroup", {
     LogGroupName: "/aws/lambda/" + stackName, RetentionInDays: 7,
   }),
@@ -99,7 +111,8 @@ const resources = {
     }] },
     Policies: [{ PolicyName: "AccountStorageAndLogs", PolicyDocument: { Version: "2012-10-17", Statement: [
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:UpdateItem"], Resource: get("Accounts", "Arn") },
-      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"], Resource: get("Poems", "Arn") },
+      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:UpdateItem", "dynamodb:BatchGetItem"], Resource: get("Poems", "Arn") },
+      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Query"], Resource: get("Engagement", "Arn") },
       { Effect: "Allow", Action: "dynamodb:Query", Resource: sub("${Poems.Arn}/index/Latest") },
       { Effect: "Allow", Action: ["logs:CreateLogStream", "logs:PutLogEvents"], Resource: get("Logs", "Arn") },
     ] } }],
@@ -110,8 +123,8 @@ const resources = {
     Runtime: "python3.13",
     Handler: "index.handler",
     Timeout: 6,
-    Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ORIGIN_KEY: ref("OriginKey") } },
-    Code: { ZipFile: ["poems.py", "account.py"].map(path => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n") },
+    Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), ORIGIN_KEY: ref("OriginKey") } },
+    Code: { ZipFile: ["poems.py", "engagement.py", "account.py"].map(path => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n") },
   }),
   Api: resource("AWS::ApiGatewayV2::Api", {
     Name: stackName,
@@ -189,6 +202,7 @@ const resources = {
 for (const [name, path] of Object.entries({
   ReadAccount: "GET /account", VerifyCountry: "POST /account/country", SaveProfile: "PUT /account/profile",
   PublishPoem: "POST /poems", DeletePoem: "DELETE /poems/{id}",
+  GetLike: "GET /poems/{id}/like", SetLike: "PUT /poems/{id}/like", AddComment: "POST /poems/{id}/comments",
 })) {
   resources[name] = resource("AWS::ApiGatewayV2::Route", {
     ApiId: ref("Api"), RouteKey: path, Target: sub("integrations/${Integration}"),
@@ -197,6 +211,7 @@ for (const [name, path] of Object.entries({
 }
 for (const [name, path] of Object.entries({
   LatestPoems: "GET /poems", ReadPoem: "GET /poems/{id}", PublicProfile: "GET /profiles/{id}",
+  PublicComments: "GET /poems/{id}/comments",
 })) {
   resources[name] = resource("AWS::ApiGatewayV2::Route", {
     ApiId: ref("Api"), RouteKey: path, Target: sub("integrations/${Integration}"),

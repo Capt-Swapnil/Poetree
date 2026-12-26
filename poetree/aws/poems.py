@@ -13,11 +13,16 @@ DATE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z")
 PAGE_SIZE = 12
 
 
+def engagement_counts(item):
+    return {"likeCount": int(item.get("likeCount", 0)), "commentCount": int(item.get("commentCount", 0))}
+
+
 def poem_fields(item, full=False):
     fields = ("id", "authorId", "authorName", "title", "language", "createdAt", "excerpt")
     result = {key: item[key] for key in fields}
     if full:
         result["body"] = item["body"]
+    result.update(engagement_counts(item))
     return result
 
 
@@ -53,7 +58,19 @@ def poem_request(event, accounts, poems, reply, claims=None):
         result = poems.query(**options)
         next_key = result.get("LastEvaluatedKey")
         next_cursor = base64.urlsafe_b64encode(json.dumps(next_key).encode()).decode() if next_key else None
-        return reply(200, poems=[poem_fields(item) for item in result["Items"]], cursor=next_cursor)
+        items = result["Items"]
+        if not items:
+            return reply(200, poems=[], cursor=next_cursor)
+        snapshot = database.batch_get_item(RequestItems={poems.name: {
+            "Keys": [{"id": item["id"]} for item in items],
+            "ProjectionExpression": "id, likeCount, commentCount",
+        }})
+        counts = {item["id"]: engagement_counts(item) for item in snapshot["Responses"][poems.name]}
+        deferred = {key["id"] for key in snapshot.get("UnprocessedKeys", {}).get(poems.name, {}).get("Keys", [])}
+        return reply(200, poems=[
+            {**poem_fields(item), **counts.get(item["id"], {})}
+            for item in items if item["id"] in counts or item["id"] in deferred
+        ], cursor=next_cursor)
 
     if route in ("GET /poems/{id}", "DELETE /poems/{id}"):
         poem_id = (event.get("pathParameters") or {}).get("id", "")

@@ -16,6 +16,7 @@ export function createPoetry({
   accountMenu,
   verifyCountry,
   goHome,
+  setLeaves,
 }) {
   let poems = [];
   let cursor = null;
@@ -26,6 +27,10 @@ export function createPoetry({
   let review = false;
   let promptText = "";
   let publishing = false;
+  const likes = new Map();
+  const pendingLikes = new Set();
+  const pendingComments = new Map();
+  const commentDrafts = new Map();
 
   const storedPoems = () => (state().savedPoems ??= {});
   const publicationPath = (id) => "/poems/" + encodeURIComponent(id);
@@ -49,8 +54,71 @@ export function createPoetry({
       <header class="poem-byline">${author(poem)}<small>${safe(poem.language)} · ${date.format(new Date(poem.createdAt))}</small></header>
       <h2 dir="auto">${button("readPoem:" + poem.id, safe(poem.title))}</h2>
       <p class="poem-excerpt" dir="auto">${safe(poem.excerpt)}</p>
-      <div class="poem-actions">${button("readPoem:" + poem.id, "Read full poem", "link")}${bookmarkControl(poem)}</div>
+      <div class="poem-actions">
+        ${likeButton(poem)}
+        ${button("readComments:" + poem.id, icon("MessageCircle", 17) + countText(poem.commentCount, "comment"), "outline")}
+        ${bookmarkControl(poem)}
+      </div>
     </article>`;
+  }
+
+  function countText(number = 0, word) {
+    return number + " " + word + (number === 1 ? "" : "s");
+  }
+
+  function likeButton(poem) {
+    const liked = likes.get(poem.id);
+    return `<button type="button" class="outline poem-like" data-a="likePoem:${poem.id}"
+      ${liked !== undefined ? 'aria-pressed="' + liked + '"' : ""} ${pendingLikes.has(poem.id) ? "disabled" : ""}>
+      ${icon("Heart", 17)}<span>${countText(poem.likeCount, "like")}</span></button>`;
+  }
+
+  function changeCounts(id, updates) {
+    const card = poems.find((poem) => poem.id === id);
+    if (card) Object.assign(card, updates);
+    if (panel.dataset.poem === id) {
+      const reader = panel.querySelector(".full-poem");
+      if (reader && updates.likeCount !== undefined) {
+        reader.querySelector(".poem-like").outerHTML = likeButton({
+          id,
+          likeCount: updates.likeCount,
+        });
+      }
+      const heading = panel.querySelector("#poem-comments-heading");
+      if (heading && updates.commentCount !== undefined) {
+        heading.textContent = "Public comments (" + updates.commentCount + ")";
+      }
+    }
+    redraw();
+  }
+
+  async function toggleLike(id) {
+    if (!poemId.test(id) || pendingLikes.has(id)) return;
+    if (!account()) return accountMenu();
+    if (!account().country) return verifyCountry();
+    pendingLikes.add(id);
+    for (const control of document.querySelectorAll('[data-a="likePoem:' + id + '"]'))
+      control.disabled = true;
+    const path = publicationPath(id) + "/like";
+    try {
+      const existing = likes.has(id)
+        ? likes.get(id)
+        : (await request(path, { authenticated: true })).liked;
+      const result = await request(path, {
+        method: "PUT",
+        body: { liked: !existing },
+        authenticated: true,
+      });
+      likes.set(id, result.liked);
+      pendingLikes.delete(id);
+      changeCounts(id, { likeCount: result.likeCount });
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      pendingLikes.delete(id);
+      for (const control of document.querySelectorAll('[data-a="likePoem:' + id + '"]'))
+        control.disabled = false;
+    }
   }
 
   function feedHTML() {
@@ -87,7 +155,7 @@ export function createPoetry({
     }
   }
 
-  function read(poem) {
+  function read(poem, focusComments = false) {
     const name = `<div class="poem-attribution">${author(poem)}<small>${safe(poem.language)}</small></div>`;
     show(
       "Read poem",
@@ -96,27 +164,157 @@ export function createPoetry({
         <h1 dir="auto">${safe(poem.title)}</h1>${name}
         <p class="poem-verse" dir="auto">${safe(poem.body)}</p>
         <div class="poem-actions">
+          ${likeButton(poem)}
           ${button("poemText", "Larger text", "outline")}
           ${bookmarkControl(poem)}
           ${button("sharePoem:" + poem.id, icon("Share2", 17) + "Share", "outline")}
           ${account()?.id === poem.authorId ? button("confirmPoemDelete:" + poem.id, "Delete poem", "link") : ""}
         </div>
+        <section class="public-comments" aria-labelledby="poem-comments-heading">
+          <h2 id="poem-comments-heading">Public comments (${poem.commentCount ?? 0})</h2>
+          ${
+            account()?.country
+              ? `<form id="poem-comment" class="form" data-id="${poem.id}">
+              <label>Your comment<textarea name="body" rows="2" maxlength="800" dir="auto" required></textarea></label>
+              ${account().id === poem.authorId ? "" : "<small>Earn 5 Leaves for your first comment on another poet’s poem.</small>"}
+              <p class="comment-error" role="alert" hidden></p>
+              <button class="primary" type="submit">Post comment</button>
+            </form>`
+              : button(
+                  account() ? "country" : "account",
+                  account() ? "Verify country to comment" : "Log in to comment",
+                  "outline",
+                )
+          }
+          <div class="public-comment-list" aria-live="polite"></div>
+          <div class="comment-more"></div>
+        </section>
       </article>`,
       "reader live-reader",
     );
     panel.dataset.poem = poem.id;
+    const textarea = panel.querySelector("#poem-comment textarea");
+    if (textarea) textarea.value = commentDrafts.get(poem.id)?.body ?? "";
+    if (focusComments) panel.querySelector(".public-comments").scrollIntoView({ block: "start" });
+    void loadComments(poem.id);
+    if (account()) void loadLike(poem.id);
   }
 
-  async function open(id) {
+  async function open(id, focusComments = false) {
     if (!poemId.test(id)) return;
     show("Read poem", '<p role="status">Loading poem…</p>', "reader live-reader");
     const heading = panel.querySelector("#heading");
     try {
       const { poem } = await request(publicationPath(id));
-      if (heading.isConnected && panel.open) read(poem);
+      if (heading.isConnected && panel.open) read(poem, focusComments);
     } catch (error) {
       if (heading.isConnected && panel.open)
         show("Read poem", `<p role="alert">${safe(error.message)}</p>`);
+    }
+  }
+
+  async function loadLike(id) {
+    const current = panel.querySelector(".full-poem .poem-like");
+    try {
+      const result = await request(publicationPath(id) + "/like", { authenticated: true });
+      if (pendingLikes.has(id) || !current?.isConnected) return;
+      likes.set(id, result.liked);
+      changeCounts(id, { likeCount: result.likeCount });
+    } catch {
+      // A user can still retry by pressing Like.
+    }
+  }
+
+  function commentMarkup(comment) {
+    return `<article class="public-comment" data-comment-id="${comment.id}">
+      <header>${button("publicProfile:" + comment.authorId, safe(comment.authorName), "poem-author")}
+      <small>${date.format(new Date(comment.createdAt))}</small></header>
+      <p dir="auto">${safe(comment.body)}</p></article>`;
+  }
+
+  async function loadComments(id, cursor = "") {
+    const list = panel.querySelector(".public-comment-list");
+    const more = panel.querySelector(".comment-more");
+    if (!list || !more || panel.dataset.poem !== id) return;
+    if (!cursor && !list.children.length)
+      list.innerHTML = '<p class="comment-placeholder" role="status">Loading comments…</p>';
+    const loadingButton = more.querySelector("button");
+    if (loadingButton) loadingButton.disabled = true;
+    try {
+      const result = await request(
+        publicationPath(id) + "/comments" + (cursor ? "?" + new URLSearchParams({ cursor }) : ""),
+      );
+      if (!list.isConnected || !panel.open) return;
+      if (!cursor) list.querySelector(".comment-placeholder")?.remove();
+      const shown = new Set(
+        [...list.querySelectorAll("[data-comment-id]")].map((node) => node.dataset.commentId),
+      );
+      list.insertAdjacentHTML(
+        "beforeend",
+        result.comments
+          .filter((c) => !shown.has(c.id))
+          .map(commentMarkup)
+          .join(""),
+      );
+      if (!list.children.length)
+        list.innerHTML = '<p class="comment-placeholder">No comments yet.</p>';
+      more.innerHTML = result.cursor
+        ? button("moreComments:" + id + ":" + result.cursor, "Load older comments", "outline")
+        : "";
+      changeCounts(id, {
+        commentCount: Math.max(
+          result.commentCount,
+          list.querySelectorAll("[data-comment-id]").length,
+        ),
+      });
+    } catch {
+      if (!list.isConnected || !panel.open) return;
+      if (!cursor)
+        list.innerHTML = '<p class="comment-placeholder" role="alert">Comments couldn’t load.</p>';
+      more.innerHTML = button("moreComments:" + id + ":" + cursor, "Try again", "outline");
+    } finally {
+      if (loadingButton) loadingButton.disabled = false;
+    }
+  }
+
+  async function postComment(id) {
+    const form = panel.querySelector("#poem-comment");
+    if (!form || pendingComments.has(id) || panel.dataset.poem !== id) return;
+    const text = form.elements.body.value.trim();
+    if (!text) return;
+    const errorLabel = form.querySelector(".comment-error");
+    errorLabel.hidden = true;
+    const draft = commentDrafts.get(id);
+    const requestId = draft?.body === text ? draft.id : crypto.randomUUID();
+    commentDrafts.set(id, { id: requestId, body: text });
+    pendingComments.set(id, form);
+    for (const field of form.elements) field.disabled = true;
+    try {
+      const result = await request(publicationPath(id) + "/comments", {
+        method: "POST",
+        body: { id: requestId, body: text },
+        authenticated: true,
+      });
+      commentDrafts.delete(id);
+      setLeaves(result.leaves);
+      if (form.isConnected && panel.open) {
+        form.reset();
+        const list = panel.querySelector(".public-comment-list");
+        list.querySelector(".comment-placeholder")?.remove();
+        if (!list.querySelector('[data-comment-id="' + result.comment.id + '"]')) {
+          list.insertAdjacentHTML("afterbegin", commentMarkup(result.comment));
+        }
+      }
+      changeCounts(id, { commentCount: result.commentCount });
+      toast(result.earned ? "+" + result.earned + " Leaves earned" : "Comment posted");
+    } catch (error) {
+      if (form.isConnected && panel.open) {
+        errorLabel.textContent = error.message;
+        errorLabel.hidden = false;
+      } else toast(error.message);
+    } finally {
+      pendingComments.delete(id);
+      for (const field of form.elements) field.disabled = false;
     }
   }
 
@@ -290,6 +488,9 @@ export function createPoetry({
     refreshPoems: () => load(),
     morePoems: () => load(true),
     readPoem: open,
+    readComments: (id) => open(id, true),
+    likePoem: toggleLike,
+    moreComments: (id, cursor) => loadComments(id, cursor),
     publicProfile: openProfile,
     bookmarkPoem: toggleBookmark,
     sharePoem: share,
@@ -319,5 +520,5 @@ export function createPoetry({
     deletePoem,
   };
 
-  return { feedHTML, load, bookmarks, write, publish, capture, open, actions };
+  return { feedHTML, load, bookmarks, write, publish, postComment, capture, open, actions };
 }

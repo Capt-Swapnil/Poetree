@@ -10,8 +10,11 @@ from datetime import datetime, timezone
 import boto3
 from botocore.exceptions import ClientError
 
-table = boto3.resource("dynamodb").Table(os.environ["ACCOUNT_TABLE"])
-poems = boto3.resource("dynamodb").Table(os.environ["POEM_TABLE"])
+database = boto3.resource("dynamodb")
+table = database.Table(os.environ["ACCOUNT_TABLE"])
+poems = database.Table(os.environ["POEM_TABLE"])
+engagement = database.Table(os.environ["ENGAGEMENT_TABLE"])
+transaction_client = boto3.client("dynamodb")
 
 
 def response(status, **payload):
@@ -49,6 +52,8 @@ def handler(event, _context):
     route = context["routeKey"]
     if route in ("GET /poems", "GET /poems/{id}"):
         return poem_request(event, table, poems, response)
+    if route == "GET /poems/{id}/comments":
+        return engage_request(event, table, poems, engagement, response)
     if route == "GET /profiles/{id}":
         profile_id = (event.get("pathParameters") or {}).get("id", "")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", profile_id):
@@ -65,6 +70,8 @@ def handler(event, _context):
         return response(403, error="Sign in with a confirmed email.")
     if route in ("POST /poems", "DELETE /poems/{id}"):
         return poem_request(event, table, poems, response, claims)
+    if route in ("GET /poems/{id}/like", "PUT /poems/{id}/like", "POST /poems/{id}/comments"):
+        return engage_request(event, table, poems, engagement, response, claims)
     key = {"id": claims["sub"]}
     detected = country_code(headers.get("cloudfront-viewer-country"))
 
@@ -80,6 +87,7 @@ def handler(event, _context):
             setup=profile.get("setup", False),
             bio=profile.get("bio", ""),
             photo=profile.get("photo", ""),
+            leaves=int(profile.get("leaves", 0)),
         )
 
     if route == "GET /account":

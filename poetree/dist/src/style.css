@@ -1651,3 +1651,57 @@ dialog #toast {
   border-radius: 8px;
   padding: 10px 12px;
 }
+.poem-like[aria-pressed="true"] {
+  color: #925750;
+  border-color: #c29286;
+  background: #faeeeb;
+}
+.poem-like[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.public-comments {
+  margin-top: 27px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.public-comments h2 {
+  margin-bottom: 14px;
+}
+.public-comments form textarea {
+  margin-top: 5px;
+}
+.public-comments form .primary {
+  justify-self: end;
+}
+.public-comment-list {
+  margin-top: 18px;
+}
+.public-comment {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.public-comment header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.public-comment p {
+  margin: 5px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.public-comment .poem-author {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.comment-placeholder {
+  color: var(--sub);
+}
+.comment-error {
+  margin: 0;
+  color: #933c32;
+}
+.comment-more:not(:empty) {
+  margin-top: 10px;
+}
