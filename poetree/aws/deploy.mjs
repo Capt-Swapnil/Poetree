@@ -70,6 +70,26 @@ const resources = {
     KeySchema: [{ AttributeName: "id", KeyType: "HASH" }],
     DeletionProtectionEnabled: true,
   }, retained),
+  Poems: resource("AWS::DynamoDB::Table", {
+    BillingMode: "PAY_PER_REQUEST",
+    AttributeDefinitions: [
+      { AttributeName: "id", AttributeType: "S" },
+      { AttributeName: "feed", AttributeType: "S" },
+      { AttributeName: "chronology", AttributeType: "S" },
+    ],
+    KeySchema: [{ AttributeName: "id", KeyType: "HASH" }],
+    GlobalSecondaryIndexes: [{
+      IndexName: "Latest",
+      KeySchema: [
+        { AttributeName: "feed", KeyType: "HASH" },
+        { AttributeName: "chronology", KeyType: "RANGE" },
+      ],
+      Projection: { ProjectionType: "INCLUDE", NonKeyAttributes: [
+        "authorId", "authorName", "title", "language", "createdAt", "excerpt",
+      ] },
+    }],
+    DeletionProtectionEnabled: true,
+  }, retained),
   Logs: resource("AWS::Logs::LogGroup", {
     LogGroupName: "/aws/lambda/" + stackName, RetentionInDays: 7,
   }),
@@ -79,6 +99,8 @@ const resources = {
     }] },
     Policies: [{ PolicyName: "AccountStorageAndLogs", PolicyDocument: { Version: "2012-10-17", Statement: [
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:UpdateItem"], Resource: get("Accounts", "Arn") },
+      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"], Resource: get("Poems", "Arn") },
+      { Effect: "Allow", Action: "dynamodb:Query", Resource: sub("${Poems.Arn}/index/Latest") },
       { Effect: "Allow", Action: ["logs:CreateLogStream", "logs:PutLogEvents"], Resource: get("Logs", "Arn") },
     ] } }],
   }),
@@ -88,15 +110,15 @@ const resources = {
     Runtime: "python3.13",
     Handler: "index.handler",
     Timeout: 6,
-    Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), ORIGIN_KEY: ref("OriginKey") } },
-    Code: { ZipFile: readFileSync(new URL("./account.py", import.meta.url), "utf8") },
+    Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ORIGIN_KEY: ref("OriginKey") } },
+    Code: { ZipFile: ["poems.py", "account.py"].map(path => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n") },
   }),
   Api: resource("AWS::ApiGatewayV2::Api", {
     Name: stackName,
     ProtocolType: "HTTP",
     CorsConfiguration: {
       AllowOrigins: browserOrigins,
-      AllowMethods: ["GET", "PUT", "POST", "OPTIONS"],
+      AllowMethods: ["GET", "PUT", "POST", "DELETE", "OPTIONS"],
       AllowHeaders: ["authorization", "content-type"],
       MaxAge: 300,
     },
@@ -118,6 +140,14 @@ const resources = {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
     SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/account*"),
   }),
+  InvokePoems: resource("AWS::Lambda::Permission", {
+    FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
+    SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/poems*"),
+  }),
+  InvokeProfiles: resource("AWS::Lambda::Permission", {
+    FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
+    SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/GET/profiles/*"),
+  }),
   Cache: resource("AWS::CloudFront::CachePolicy", {
     CachePolicyConfig: {
       Name: stackName + "-no-cache", DefaultTTL: 0, MaxTTL: 1, MinTTL: 0,
@@ -133,7 +163,7 @@ const resources = {
     OriginRequestPolicyConfig: {
       Name: stackName + "-account-location",
       CookiesConfig: { CookieBehavior: "none" },
-      QueryStringsConfig: { QueryStringBehavior: "none" },
+      QueryStringsConfig: { QueryStringBehavior: "whitelist", QueryStrings: ["cursor"] },
       HeadersConfig: { HeaderBehavior: "whitelist",
         Headers: ["CloudFront-Viewer-Country", "Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers"] },
     },
@@ -158,10 +188,19 @@ const resources = {
 };
 for (const [name, path] of Object.entries({
   ReadAccount: "GET /account", VerifyCountry: "POST /account/country", SaveProfile: "PUT /account/profile",
+  PublishPoem: "POST /poems", DeletePoem: "DELETE /poems/{id}",
 })) {
   resources[name] = resource("AWS::ApiGatewayV2::Route", {
     ApiId: ref("Api"), RouteKey: path, Target: sub("integrations/${Integration}"),
     AuthorizationType: "JWT", AuthorizerId: ref("Auth"),
+  });
+}
+for (const [name, path] of Object.entries({
+  LatestPoems: "GET /poems", ReadPoem: "GET /poems/{id}", PublicProfile: "GET /profiles/{id}",
+})) {
+  resources[name] = resource("AWS::ApiGatewayV2::Route", {
+    ApiId: ref("Api"), RouteKey: path, Target: sub("integrations/${Integration}"),
+    AuthorizationType: "NONE",
   });
 }
 const template = {

@@ -83,13 +83,15 @@ The Figma prototype has 17 instant click connections. The welcome screen connect
 
 In the website, Create account and Log in redirect to Cognito forms styled with Poetree’s palette. After authentication, account loading opens country verification when needed, then profile setup. The API compares the chosen country with the connection's apparent country. Errors appear inline and submission controls disable while requests run. Profile saving closes the dialog. Skipping leaves the sage “P” avatar and an empty bio. Uploading a picture exposes Use default; resetting restores the same avatar. Travel and VPNs can affect the country check.
 
-Previous AWS-backed browser checks passed for login, country match and mismatch, skipping setup, profile persistence, and logout. The signup form was reachable. Delivery of an email verification code to a real inbox remains untested.
+The live signup test received the six-digit Cognito code in a real test inbox and used it to confirm the account. Country verification and skipping the photo and bio persisted after a reload.
 
 The country-mismatch state now uses the Figma instruction, concise alert, and Try again label. It retains the selected country and returns focus to the selector so the user can correct and resubmit it.
 
 ## Community Website Views
 
-Code provides Home, Explore, Messages, Chat rooms, Bookmarks, Competitions, Leaderboard, My profile, and Settings. Reading, commenting, writing, profile editing, chat, and wallet interactions use dialogs. Likes, bookmarks, following, publishing, messaging, competition entries, and Leaves use sample data and browser-local state. AWS stores accounts and profiles.
+The reading room has a Latest poems feed backed by AWS and a separate Community demo. Writing studio offers a preview that retains spacing and stanza breaks, then publishes for free. The full poem reader offers larger text, bookmarks and share links. Each poem links to its author’s profile info, including their verified country. The verification dialog now explains that the country is visible on the profile.
+
+The Community demo includes following, likes, commenting, social posts, chat, competitions and Leaves. It uses sample data and browser-local storage. Bookmarks for live poems also stay in the browser.
 
 Desktop CSS uses three columns capped at 1360 px. At 1070 px the left navigation becomes an icon rail. At 914 px the right sidebar hides. At 779 px the site switches to one column with bottom navigation. Further adjustments occur at 1270, 555, and 370 px. The Figma account screens are 390 px wide.
 
@@ -102,4 +104,3 @@ At 390 px, the profile panel measures 340 × 453 px, matching Figma. The bio fie
 ## Remaining Review Items
 
 - Record desktop account layouts and keyboard, focus, loading, disabled, and validation states not yet represented in Figma.
-- Verify real email-code delivery; distinguish prototype navigation from working account behavior.

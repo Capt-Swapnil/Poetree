@@ -1536,3 +1536,118 @@ dialog #toast {
     padding: 8px 11px;
   }
 }
+/* Reading room and studio */
+.reading-room-header h1 {
+  font-size: clamp(1.65rem, 3.3vw, 2.25rem);
+  line-height: 1.15;
+}
+.reading-room-header .tabs {
+  margin: 12px 0 0;
+}
+.reading-room-header .row {
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.poetry-empty {
+  padding: 35px 24px;
+  background:
+    linear-gradient(90deg, #fffdf7f5, #fffdf7d9 48%, #fffdf740),
+    url("../assets/waters.png") center / cover;
+  color: #242e28;
+}
+.poem-card {
+  padding: clamp(16px, 3vw, 25px);
+}
+.poem-byline {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-bottom: 14px;
+}
+.poem-author {
+  font-weight: 700;
+  color: var(--green);
+}
+.poem-card h2 {
+  font-size: clamp(1.4rem, 2.5vw, 1.85rem);
+  margin-bottom: 8px;
+}
+.poem-excerpt,
+.poem-verse {
+  white-space: pre-wrap;
+  line-height: 1.67;
+  font-family: var(--serif);
+  overflow-wrap: anywhere;
+}
+.poem-excerpt {
+  font-size: 1.04rem;
+  margin-bottom: 17px;
+}
+.poem-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.poem-card .poem-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  justify-content: space-between;
+}
+.poem-bookmark {
+  font-size: 0.85rem;
+}
+.more-poems {
+  align-self: center;
+}
+.full-poem {
+  padding: clamp(8px, 3vw, 25px);
+}
+.poem-rule {
+  width: 38px;
+  height: 2px;
+  background: var(--gold);
+  border-radius: 3px;
+  margin: 0 0 12px;
+}
+.poem-attribution {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 7px;
+}
+.full-poem .poem-verse {
+  margin: 26px 0;
+  font-size: 1.14rem;
+}
+.full-poem.large-verse .poem-verse {
+  font-size: 1.38rem;
+}
+.full-poem .poem-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
+}
+.studio-preview {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+}
+.studio-preview .poem-verse {
+  margin-bottom: 0;
+}
+.live-studio .form small,
+.live-studio .form .poem-actions > span {
+  color: var(--sub);
+}
+.live-studio .form .poem-actions:last-child {
+  justify-content: space-between;
+}
+.live-studio .account-error {
+  color: #933c32;
+  background: #faeeeb;
+  border-radius: 8px;
+  padding: 10px 12px;
+}

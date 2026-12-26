@@ -15,6 +15,7 @@ const base64Url = (bytes) =>
     .replace(/=+$/, "");
 const callback = () => location.origin + "/";
 export const hasSession = () => Boolean(sessionStorage.getItem(sessionKey));
+export const hasBackend = Boolean(config);
 
 export async function startAuth(mode) {
   if (!config) throw new Error("The account service has not been configured for this preview.");
@@ -65,17 +66,22 @@ export async function finishAuth() {
 }
 
 export async function getAccount(path = "", method = "GET", body) {
+  return request("/account" + path, { method, body, authenticated: true });
+}
+
+export async function request(path, { method = "GET", body, authenticated = false } = {}) {
   const token = sessionStorage.getItem(sessionKey);
-  if (!config || !token) throw new Error("Sign in to continue.");
-  const headers = { Authorization: "Bearer " + token };
+  if (!config) throw new Error("The AWS backend is unavailable in this preview.");
+  if (authenticated && !token) throw new Error("Sign in to continue.");
+  const headers = authenticated ? { Authorization: "Bearer " + token } : {};
   if (body) headers["Content-Type"] = "application/json";
-  const result = await fetch(config.accountOrigin + "/account" + path, {
+  const result = await fetch(config.accountOrigin + path, {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
   });
-  if (result.status === 401) {
+  if (result.status === 401 && authenticated) {
     sessionStorage.removeItem(sessionKey);
     throw new Error("Your session has expired. Sign in again to continue.");
   }

@@ -11,6 +11,7 @@ import boto3
 from botocore.exceptions import ClientError
 
 table = boto3.resource("dynamodb").Table(os.environ["ACCOUNT_TABLE"])
+poems = boto3.resource("dynamodb").Table(os.environ["POEM_TABLE"])
 
 
 def response(status, **payload):
@@ -45,9 +46,25 @@ def handler(event, _context):
     if not hmac.compare_digest(headers.get("x-poetree-origin", ""), os.environ["ORIGIN_KEY"]):
         return response(403, error="Use the Poetree account endpoint.")
     context = event["requestContext"]
+    route = context["routeKey"]
+    if route in ("GET /poems", "GET /poems/{id}"):
+        return poem_request(event, table, poems, response)
+    if route == "GET /profiles/{id}":
+        profile_id = (event.get("pathParameters") or {}).get("id", "")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", profile_id):
+            return response(404, error="Profile unavailable.")
+        public = table.get_item(Key={"id": profile_id}, ConsistentRead=True).get("Item", {})
+        if not public.get("verifiedAt"):
+            return response(404, error="Profile unavailable.")
+        return response(
+            200, name=public.get("name") or "Poetree member",
+            country=public["country"], bio=public.get("bio", ""), photo=public.get("photo", ""),
+        )
     claims = context.get("authorizer", {}).get("jwt", {}).get("claims", {})
     if claims.get("token_use") != "id" or str(claims.get("email_verified")).lower() != "true" or not claims.get("sub"):
         return response(403, error="Sign in with a confirmed email.")
+    if route in ("POST /poems", "DELETE /poems/{id}"):
+        return poem_request(event, table, poems, response, claims)
     key = {"id": claims["sub"]}
     detected = country_code(headers.get("cloudfront-viewer-country"))
 
@@ -65,7 +82,6 @@ def handler(event, _context):
             photo=profile.get("photo", ""),
         )
 
-    route = context["routeKey"]
     if route == "GET /account":
         return account()
     try:

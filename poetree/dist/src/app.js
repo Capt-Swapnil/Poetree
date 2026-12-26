@@ -1,5 +1,15 @@
 import icons from "./icons.js";
-import { countries, finishAuth, getAccount, hasSession, signOut, startAuth } from "./auth.js";
+import {
+  countries,
+  finishAuth,
+  getAccount,
+  hasBackend,
+  hasSession,
+  request,
+  signOut,
+  startAuth,
+} from "./auth.js";
+import { createPoetry } from "./poetry.js";
 import {
   people,
   me,
@@ -21,6 +31,7 @@ let state = Object.assign(initial(), JSON.parse(localStorage.getItem(key) || "{}
 let account = null;
 let accountBusy = false;
 let page = "Home",
+  homeSection = "latest",
   tab = "For you",
   order = "Latest",
   lang = "All languages",
@@ -209,10 +220,26 @@ function post(p) {
 function render() {
   top();
   right();
+  if (page === "Home" && hasBackend && homeSection === "latest") {
+    $("#feed").innerHTML = `<header class="reading-room-header">
+      ${row("<h1>Your reading room</h1>", button("write:Poem", icon("Feather", 17) + "Write a poem", "primary"))}
+      <div class="tabs">${button("latestPoems", "Latest poems", "on")}${button("communityDemo", "Community demo")}</div>
+    </header>${setup()}${poetry.feedHTML()}`;
+    document.title = "Poetree · Home";
+    return;
+  }
   let content = "",
     posts = all().filter((p) => allowed(p.author));
   if (page === "Home") {
-    content = composer() + tabsRow();
+    content =
+      (hasBackend
+        ? '<div class="tabs">' +
+          button("latestPoems", "Latest poems") +
+          button("communityDemo", "Community demo", "on") +
+          "</div>"
+        : "") +
+      composer() +
+      tabsRow();
     if (tab === "Following") posts = posts.filter((p) => state.following.includes(p.author));
     if (tab === "Social") posts = posts.filter((p) => p.type === "Post");
     if (tab === "Poetry") posts = posts.filter((p) => p.type === "Poem");
@@ -220,6 +247,8 @@ function render() {
     if (order === "Most liked") posts.sort((a, b) => likes(b) - likes(a));
   } else if (page === "Bookmarks") {
     content = "<h1>Bookmarks</h1>";
+    const realBookmarks = poetry.bookmarks();
+    if (realBookmarks) content += '<section class="card box">' + realBookmarks + "</section>";
     posts = posts.filter((p) => state.saved.includes(p.id));
   } else if (page === "Explore") {
     const match = (t) => t.toLowerCase().includes(query.toLowerCase());
@@ -269,7 +298,8 @@ function render() {
   $("#feed").innerHTML =
     content +
     (posts.map((p, i) => post(p) + (i === 0 && page === "Home" ? setup() : "")).join("") ||
-      (["Home", "Explore", "Bookmarks"].includes(page)
+      (["Home", "Explore", "Bookmarks"].includes(page) &&
+      !(page === "Bookmarks" && poetry.bookmarks())
         ? empty(
             page === "Bookmarks"
               ? "Bookmark a poem or post to find it here."
@@ -353,7 +383,7 @@ function countryCheck(error = "", selection = account?.suggestedCountry) {
        <label>Country<select name="country" required aria-describedby="country-help"><option value="">Choose a country</option>${options}</select></label>
        ${message ? '<p class="account-error" id="country-help" role="alert">' + safe(message) + "</p>" : ""}
        <button class="primary">${error ? "Try again" : "Verify country"}</button>
-       ${error ? "" : '<small id="country-help">Your verification status stays private.</small>'}
+       ${error ? "" : '<small id="country-help">Your verified country will appear on your profile.</small>'}
      </form>`,
     "account-dialog",
   );
@@ -462,6 +492,7 @@ function profile(i) {
     displayName(i),
     `<div class="profile">${avatar(i, 84)}<h2>${safe(displayName(i))}</h2>${i === me ? "" : "<small>@" + handle + "</small>"}
  <p dir="auto">${safe(i === me ? account.bio : bio)}</p>
+ ${i === me && account.country ? "<p><b>Country</b> · " + safe(countryName(account.country)) + "</p>" : ""}
  <p><b>${n.toLocaleString("en-US")}</b> followers &nbsp; <b>${i === me ? following + state.following.length : following}</b> following</p>
  ${i === me ? button("edit", "Edit profile", "primary") + "<p>Level 6 · Growing Tree · " + state.xp + " XP</p>" : row(follow(i) + button("dm:" + i, "Message", "primary"), tool("controls:" + i, "Ellipsis", "Account controls"))}</div>
  <hr><h3>Publications</h3>${
@@ -634,7 +665,7 @@ function thread(k) {
   $("#history").scrollTop = $("#history").scrollHeight;
   $("#chat input[name=body]").focus();
 }
-function navigate(where) {
+function navigate(where, refreshLive = true) {
   panel.close();
   if (where === "My profile") return profile(me);
   if (where === "Settings") return settings();
@@ -664,6 +695,7 @@ function navigate(where) {
           .join(""),
     );
   if (where === "Home") {
+    homeSection = "latest";
     tab = "For you";
     lang = "All languages";
     order = "Latest";
@@ -671,13 +703,22 @@ function navigate(where) {
   query = "";
   page = where;
   render();
+  if (where === "Home" && refreshLive && hasBackend) void poetry.load();
   window.scrollTo(0, 0);
 }
 function run(act) {
   const [a, v] = act.split(":"),
     i = Number(v),
     p = item(i);
+  if (Object.hasOwn(poetry.actions, a)) return poetry.actions[a](v);
   switch (a) {
+    case "latestPoems":
+      homeSection = "latest";
+      render();
+      return poetry.load();
+    case "communityDemo":
+      homeSection = "demo";
+      return render();
     case "login":
     case "signup":
       return startAuth(a).catch((error) => welcome(error.message));
@@ -924,11 +965,13 @@ function run(act) {
           '<button class="primary">Create and invite</button></form>',
       );
     case "write":
+      if (v === "Poem" && hasBackend && homeSection === "latest") return poetry.write();
       return write(v);
     case "shuffle":
       promptIndex = (promptIndex + 1) % prompts.length;
       return right();
     case "prompt":
+      if (hasBackend) return poetry.write(prompts[promptIndex]);
       return write("Poem", prompts[promptIndex]);
     case "enter": {
       const title = [...state.hosted, "When the Rain Remembers", "Letters from Home"][i];
@@ -1043,6 +1086,8 @@ document.addEventListener("submit", (e) => {
       navigate("Home");
       return toast(contest ? "Entry submitted" : "Published to your feed");
     }
+    case "poem-studio":
+      return poetry.publish();
   }
   panel.close();
   update();
@@ -1078,9 +1123,33 @@ panel.addEventListener("change", async (e) => {
     toast("This photo could not be opened. Try another file.");
   }
 });
+const poetry = createPoetry({
+  request,
+  button,
+  icon,
+  safe,
+  show,
+  toast,
+  panel,
+  redraw: render,
+  save,
+  state: () => state,
+  account: () => account,
+  accountMenu: () => run("account"),
+  verifyCountry: countryCheck,
+  goHome: () => navigate("Home", false),
+});
+panel.addEventListener("input", (event) => {
+  if (event.target.form?.id === "poem-studio") poetry.capture();
+});
 render();
+if (hasBackend) void poetry.load();
 void loadAccount();
 function shared() {
+  if (location.hash.startsWith("#poem-")) {
+    if (hasBackend) void poetry.open(location.hash.slice(6));
+    return;
+  }
   const id = Number(location.hash.split("read-")[1]);
   if (Number.isInteger(id)) reader(id);
 }

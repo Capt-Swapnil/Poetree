@@ -6,7 +6,11 @@ Run `python -m http.server 4173 --bind 127.0.0.1 --directory dist` here and open
 
 Choose Log in or Create account to enter the AWS-backed account flow. Cognito handles email confirmation and password recovery. Poetree checks the selected country against the country CloudFront associates with the connection, then offers optional profile setup. A skipped profile uses the default picture and an empty bio. This check verifies the connection’s apparent country. Travel and VPNs can affect it.
 
-Profiles are saved per account on AWS. The feed, chat, Leaves and other community features still use sample data and browser-local storage. To deploy the account stack, run `node aws/deploy.mjs` with an authenticated AWS CLI and wait for CloudFormation to finish. Run `node aws/deploy.mjs --outputs` to regenerate the frontend configuration. The defaults target the private Poetree preview and port 4173 for local development. Use `POETREE_SITE`, `POETREE_STACK`, and `AWS_REGION` to configure another environment. The frontend configuration contains public endpoint addresses and the public Cognito client ID.
+Profiles and published poems are saved on AWS. The reading room lists public poems newest first. Use Writing studio to draft, review and publish a poem. The author link opens profile info, including the verified country. The profile response includes the poet’s public name, country, optional bio and optional picture.
+
+Community demo contains the sample feed, social interactions, chat and Leaves. Those features use browser-local storage. Poem bookmarks are also stored in the browser.
+
+To deploy the AWS stack, run `node aws/deploy.mjs` with an authenticated AWS CLI and wait for CloudFormation to finish. Run `node aws/deploy.mjs --outputs` to regenerate the frontend configuration. The defaults target the private Poetree preview and port 4173 for local development. Use `POETREE_SITE`, `POETREE_STACK`, and `AWS_REGION` to configure another environment. The frontend configuration contains public endpoint addresses and the public Cognito client ID.
 
 ## Assets
 
