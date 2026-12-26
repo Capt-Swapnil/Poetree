@@ -16,6 +16,8 @@ Private messages and official rooms use AWS. Open a poet’s profile and choose 
 
 The Community demo uses browser-local storage for sample posts and competitions. Poem bookmarks are also stored in the browser.
 
+Create a group from Messages. The owner can invite poets through their profiles. Invitations appear in Messages with Accept and Decline controls. Only accepted members can read, send or open group images. Group info lists members and offers Leave group. The initial group limit is 50 members and pending invitations combined. An owner can leave once the other members have left. Ignore and block hide the affected poet’s contributions from the reader, while other members can continue the group conversation.
+
 To deploy the AWS stack, run `node aws/deploy.mjs` with an authenticated AWS CLI and wait for CloudFormation to finish. Run `node aws/deploy.mjs --outputs` to regenerate the frontend configuration. The defaults target the private Poetree preview and port 4173 for local development. Use `POETREE_SITE`, `POETREE_STACK`, and `AWS_REGION` to configure another environment. The frontend configuration contains public endpoint addresses and the public Cognito client ID.
 
 ## Assets

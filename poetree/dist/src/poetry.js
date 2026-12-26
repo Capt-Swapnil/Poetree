@@ -370,6 +370,7 @@ export function createPoetry({
           <p><b>${profile.followerCount ?? 0}</b> followers · <b>${profile.followingCount ?? 0}</b> following</p>
           <div class="profile-controls">
             ${!own && !relation?.blocked && !relation?.blockedByOther ? button("liveDm:" + id, "Message", "primary") : ""}
+            ${!own && !relation?.blocked && !relation?.blockedByOther ? button("inviteToGroup:" + id, "Invite to group", "outline") : ""}
             ${
               own
                 ? button("edit", "Edit profile", "outline") +

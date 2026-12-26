@@ -16,13 +16,24 @@ def chat_request(event, member, reply):
     if route == "GET /chat":
         rows = messages.query(KeyConditionExpression=Key("thread").eq("U#" + member),
                               ConsistentRead=True, Limit=100)["Items"]
-        return reply(200, rooms=[{"id": "r." + key, "name": name} for key, name in OFFICIAL_ROOMS],
+        groups = []
+        for row in rows:
+            if not row.get("groupId"):
+                continue
+            group = group_item(row["groupId"])
+            if not group:
+                continue
+            joined = member in group.get("members", ())
+            if joined or (member in group.get("invited", ()) and not contact_blocked(member, group["owner"]) and group["owner"] not in hidden):
+                groups.append({"id": row["groupId"], "name": group["name"], "joined": joined, "owner": group["owner"]})
+        return reply(200, groups=groups, rooms=[{"id": "r." + key, "name": name} for key, name in OFFICIAL_ROOMS],
                      conversations=[{"id": row["conversation"], "name": row["name"], "poet": row["poet"]}
-                                    for row in rows if row["poet"] not in hidden and not contact_blocked(member, row["poet"])])
+                                    for row in rows if row.get("poet") and row["poet"] not in hidden and not contact_blocked(member, row["poet"])])
 
     thread = (event.get("pathParameters") or {}).get("thread", "")
     parts = thread.split(".")
     other = None
+    group = None
     if len(parts) == 2 and parts[0] == "r" and parts[1] in dict(OFFICIAL_ROOMS):
         title = dict(OFFICIAL_ROOMS)[parts[1]]
     elif len(parts) == 3 and parts[0] == "d" and member in parts[1:] and parts[1] < parts[2]:
@@ -33,6 +44,11 @@ def chat_request(event, member, reply):
         if not recipient.get("verifiedAt") or contact_blocked(member, other):
             return reply(403, error="Conversation unavailable.")
         title = recipient.get("name") or "Poetree member"
+    elif len(parts) == 2 and parts[0] == "g" and POEM_ID.fullmatch(parts[1]):
+        group = group_item(parts[1])
+        if not group or member not in group.get("members", ()):
+            return reply(403, error="Conversation unavailable.")
+        title = group["name"]
     else:
         return reply(403, error="Conversation unavailable.")
 
@@ -69,7 +85,7 @@ def chat_request(event, member, reply):
         rows = [{"id": row["id"], "authorId": row["authorId"], "authorName": row["authorName"],
                  "body": row["body"], "image": row.get("image"), "createdAt": row["createdAt"]}
                 for row in result["Items"] if allowed(row["authorId"])]
-        return reply(200, title=title, poet=other, messages=list(reversed(rows)),
+        return reply(200, title=title, poet=other, group=parts[1] if group else None, messages=list(reversed(rows)),
                      cursor=(result.get("LastEvaluatedKey") or {}).get("entry"))
 
     try:
@@ -128,6 +144,9 @@ def chat_request(event, member, reply):
     actions = [{"Put": {"TableName": messages.name, "Item": typed(item),
                        "ConditionExpression": "attribute_not_exists(#entry)",
                        "ExpressionAttributeNames": {"#entry": "entry"}}} for item in (message, receipt)]
+    if group:
+        actions.append({"ConditionCheck": {"TableName": messages.name, "Key": typed(key("META")),
+            "ConditionExpression": "contains(members, :member)", "ExpressionAttributeValues": typed({":member": member})}})
     if image:
         actions.append({"Update": {"TableName": messages.name, "Key": typed(key("A#" + image)),
             "UpdateExpression": "SET published = :yes", "ExpressionAttributeValues": typed({":yes": True})}})

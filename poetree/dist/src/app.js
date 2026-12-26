@@ -146,7 +146,8 @@ const roomIcon = (i) => `<span class="room r${i}">${icon(rooms[i][1], 21)}</span
 const roomRow = (i) =>
   button(
     "room:" + i,
-    roomIcon(i) + `<b>${rooms[i][0]}</b><small>${hasBackend ? "Official" : '<i class="live"></i>' + rooms[i][2]}</small>`,
+    roomIcon(i) +
+      `<b>${rooms[i][0]}</b><small>${hasBackend ? "Official" : '<i class="live"></i>' + rooms[i][2]}</small>`,
     "roomrow",
   );
 function right() {
@@ -735,7 +736,7 @@ function run(act) {
     p = item(i);
   if (Object.hasOwn(poetry.actions, a)) return poetry.actions[a](v, extra.join(":"));
   if (Object.hasOwn(wallet.actions, a)) return wallet.actions[a](v, extra.join(":"));
-  if (Object.hasOwn(liveChat.actions, a)) return liveChat.actions[a](v);
+  if (Object.hasOwn(liveChat.actions, a)) return liveChat.actions[a](v, extra.join(":"));
   switch (a) {
     case "latestPoems":
       homeSection = "latest";
@@ -1126,6 +1127,8 @@ document.addEventListener("submit", (e) => {
       return wallet.send(f);
     case "live-message":
       return liveChat.send(f);
+    case "create-live-group":
+      return liveChat.create(f);
   }
   panel.close();
   update();

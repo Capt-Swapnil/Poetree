@@ -104,6 +104,8 @@ def handler(event, _context):
         return social_request(event, claims["sub"], response)
     if route.startswith(("GET /chat", "POST /chat")):
         return chat_request(event, claims["sub"], response)
+    if route in ("POST /groups", "GET /groups/{id}", "PUT /groups/{id}"):
+        return group_request(event, claims["sub"], response)
     key = {"id": claims["sub"]}
     detected = country_code(headers.get("cloudfront-viewer-country"))
 

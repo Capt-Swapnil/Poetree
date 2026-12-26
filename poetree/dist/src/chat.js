@@ -17,6 +17,8 @@ export function createChat({
     photo = "",
     uploaded = "",
     cursor = null;
+  let groupBusy = false;
+  let creationId = "";
   const stop = () => {
     clearTimeout(timer);
     generation++;
@@ -44,9 +46,24 @@ export function createChat({
       if (!heading.isConnected || !panel.open) return;
       show(
         rooms ? "Chat rooms" : "Messages",
-        (rooms ? data.rooms : data.conversations)
-          .map((row) => button("liveThread:" + row.id, safe(row.name), "list"))
-          .join("") || "<p>Open a poet’s profile to start a conversation.</p>",
+        (rooms
+          ? ""
+          : button("newLiveGroup", "Create group", "primary") +
+            (data.groups || [])
+              .map((group) =>
+                group.joined
+                  ? button("liveThread:g." + group.id, safe(group.name) + " · Group", "list")
+                  : '<div class="group-invitation"><strong>' +
+                    safe(group.name) +
+                    '</strong><div class="profile-controls">' +
+                    button("acceptGroup:" + group.id, "Accept invitation", "outline") +
+                    button("declineGroup:" + group.id, "Decline", "link") +
+                    "</div></div>",
+              )
+              .join("")) +
+          ((rooms ? data.rooms : data.conversations)
+            .map((row) => button("liveThread:" + row.id, safe(row.name), "list"))
+            .join("") || (rooms ? "" : "<p>Open a poet’s profile to start a conversation.</p>")),
         "chat",
       );
     } catch (error) {
@@ -105,7 +122,9 @@ export function createChat({
       panel.querySelector("#heading").textContent = data.title;
       panel.querySelector(".chat-peer").innerHTML = data.poet
         ? button("publicProfile:" + data.poet, "Profile and controls", "link")
-        : "Official room";
+        : data.group
+          ? button("manageGroup:" + data.group, "Group info", "link")
+          : "Official room";
       if (!older) {
         const newest = new Set(data.messages.map((m) => m.id));
         if (list.children.length <= 30)
@@ -240,13 +259,143 @@ export function createChat({
       toast(error.message);
     }
   }
+  function createGroup() {
+    stop();
+    if (!eligible()) return;
+    creationId = crypto.randomUUID();
+    show(
+      "Create group",
+      '<form id="create-live-group" class="form"><label>Group name<input name="name" required maxlength="60"></label><p>Invite poets from their profiles. They can accept or decline.</p><p class="chat-error" role="alert" hidden></p><button class="primary" type="submit">Create group</button></form>',
+      "chat",
+    );
+  }
+
+  async function create(form) {
+    if (groupBusy) return;
+    groupBusy = true;
+    const submit = form.querySelector("button");
+    submit.disabled = true;
+    try {
+      const result = await request("/groups", {
+        method: "POST",
+        authenticated: true,
+        body: { id: creationId, name: form.elements.name.value.trim() },
+      });
+      if (form.isConnected) await open("g." + result.id);
+    } catch (error) {
+      if (form.isConnected) {
+        const label = form.querySelector(".chat-error");
+        label.hidden = false;
+        label.textContent = error.message;
+      }
+    } finally {
+      groupBusy = false;
+      submit.disabled = false;
+    }
+  }
+
+  async function updateGroup(id, action, poet) {
+    if (groupBusy) return;
+    groupBusy = true;
+    try {
+      await request("/groups/" + id, {
+        method: "PUT",
+        authenticated: true,
+        body: { action, poet },
+      });
+      if (action === "accept") await open("g." + id);
+      else if (action === "invite") {
+        toast("Invitation sent");
+        await index();
+      } else await index();
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      groupBusy = false;
+    }
+  }
+
+  async function invite(poet) {
+    stop();
+    if (!eligible()) return;
+    show("Invite to group", "<p>Loading groups…</p>", "chat");
+    const heading = panel.querySelector("#heading");
+    try {
+      const data = await request("/chat", { authenticated: true });
+      if (!heading.isConnected) return;
+      const owned = (data.groups || []).filter(
+        (group) => group.joined && group.owner === account().id,
+      );
+      show(
+        "Invite to group",
+        owned
+          .map((group) =>
+            button("inviteLiveGroup:" + group.id + ":" + poet, safe(group.name), "list"),
+          )
+          .join("") || "<p>Create a group in Messages, then return here to invite this poet.</p>",
+        "chat",
+      );
+    } catch (error) {
+      toast(error.message);
+    }
+  }
+
+  async function manage(id) {
+    stop();
+    if (!eligible()) return;
+    show("Group info", "<p>Loading…</p>", "chat");
+    const heading = panel.querySelector("#heading");
+    try {
+      const data = await request("/groups/" + id, { authenticated: true });
+      if (!heading.isConnected) return;
+      const profiles = await Promise.all(
+        data.members.map(async (member) => {
+          try {
+            return { id: member, ...(await request("/profiles/" + member)) };
+          } catch {
+            return { id: member, name: "Poetree member" };
+          }
+        }),
+      );
+      if (!heading.isConnected) return;
+      show(
+        data.name,
+        "<h3>Members</h3>" +
+          profiles
+            .map((p) =>
+              button(
+                "publicProfile:" + p.id,
+                safe(p.name) + (p.id === data.owner ? " · Owner" : ""),
+                "list",
+              ),
+            )
+            .join("") +
+          (data.owner === account().id
+            ? "<p>Invite poets using “Invite to group” on their profiles.</p>"
+            : "") +
+          button("leaveLiveGroup:" + id, "Leave group", "outline"),
+        "chat",
+      );
+    } catch (error) {
+      toast(error.message);
+    }
+  }
+
   return {
+    create,
     index,
     dm,
     send,
     pick,
     open,
     actions: {
+      newLiveGroup: createGroup,
+      inviteToGroup: invite,
+      inviteLiveGroup: (id, poet) => updateGroup(id, "invite", poet),
+      acceptGroup: (id) => updateGroup(id, "accept"),
+      declineGroup: (id) => updateGroup(id, "decline"),
+      leaveLiveGroup: (id) => updateGroup(id, "leave"),
+      manageGroup: manage,
       liveInbox: () => index(),
       liveRooms: () => index(true),
       liveDm: dm,

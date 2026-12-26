@@ -146,7 +146,7 @@ const resources = {
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Query"], Resource: get("Engagement", "Arn") },
       { Effect: "Allow", Action: "dynamodb:Query", Resource: [sub("${Poems.Arn}/index/Latest"), sub("${Poems.Arn}/index/ByAuthor")] },
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query"], Resource: get("LeavesLedger", "Arn") },
-      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query"], Resource: get("Messages", "Arn") },
+      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:Query", "dynamodb:ConditionCheckItem"], Resource: get("Messages", "Arn") },
       { Effect: "Allow", Action: ["s3:GetObject", "s3:PutObject"], Resource: sub("${ChatImages.Arn}/chat/*") },
       { Effect: "Allow", Action: "dynamodb:ConditionCheckItem", Resource: get("LeavesLedger", "Arn") },
       { Effect: "Allow", Action: ["logs:CreateLogStream", "logs:PutLogEvents"], Resource: get("Logs", "Arn") },
@@ -160,7 +160,7 @@ const resources = {
     Timeout: 6,
     Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), ORIGIN_KEY: ref("OriginKey") } },
     Code: { ZipFile: "import zlib, base64\nexec(compile(zlib.decompress(base64.b64decode('" +
-      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "chat.py", "account.py"].map(path =>
+      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "account.py"].map(path =>
         readFileSync(new URL(path, import.meta.url), "utf8")).join("\n"))).toString("base64") +
       "')), 'poetree.py', 'exec'))\n" },
   }),
@@ -207,6 +207,10 @@ const resources = {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
     SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/chat*"),
   }),
+  InvokeGroups: resource("AWS::Lambda::Permission", {
+    FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
+    SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/groups*"),
+  }),
   Cache: resource("AWS::CloudFront::CachePolicy", {
     CachePolicyConfig: {
       Name: stackName + "-no-cache", DefaultTTL: 0, MaxTTL: 1, MinTTL: 0,
@@ -252,6 +256,7 @@ for (const [name, path] of Object.entries({
   ReadWallet: "GET /account/wallet", SendGift: "POST /account/wallet/gifts",
   ReadRelationship: "GET /relationships/{id}", WriteRelationship: "PUT /relationships/{id}",
   ChatIndex: "GET /chat", ReadChat: "GET /chat/{thread}", SendChat: "POST /chat/{thread}",
+  CreateGroup: "POST /groups", ReadGroup: "GET /groups/{id}", UpdateGroup: "PUT /groups/{id}",
   UploadChatImage: "POST /chat/{thread}/images", ReadChatImage: "GET /chat/{thread}/images/{id}",
   UnlockStyle: "POST /account/wallet/unlocks", ApplyStyle: "PUT /account/wallet/style",
 })) {
