@@ -4,6 +4,7 @@ Poetree is a literary community for sharing poems, stories and conversations.
 
 - [Private website preview](https://poetree-reading-room.muddyverbena8.chatgpt.site)
 - [Editable account designs and prototype](https://www.figma.com/design/Ln2FkWplrJ6RVYQOXOGUBI/captain-swapnil?node-id=3-22)
+- [Design specification](design.md)
 - [Local setup and deployment](poetree/README.md)
 - [AWS backend](aws-backend.md)
 
