@@ -47,6 +47,8 @@ function button(act, html, css = "", label = "") {
 }
 const tool = (act, name, label, css = "") => button(act, icon(name), "tool " + css, label);
 const tree = '<img src="./assets/tree.svg" alt="">';
+const defaultAvatar = (size) =>
+  `<span class="avatar avatar-default" style="--size:${size}px"><span aria-hidden="true">P</span></span>`;
 const row = (a, b = "", cls = "") => `<div class="row ${cls}">${a}${b}</div>`;
 const stack = (title, sub) => `<span class="stack"><b>${title}</b><small>${sub}</small></span>`;
 const empty = (t) => `<p class="empty">${t}</p>`;
@@ -55,7 +57,9 @@ const ids = () => people.map((_, i) => i).filter((i) => i !== me && allowed(i));
 const likes = (p) => p.likes + Number(state.liked.includes(p.id));
 function avatar(i, size = 42) {
   const src = i === me ? account?.photo : imagePath(i);
-  return `<span class="avatar" style="--size:${size}px">${src ? '<img alt="" src="' + safe(src) + '">' : tree}</span>`;
+  return src
+    ? `<span class="avatar" style="--size:${size}px"><img alt="" src="${safe(src)}"></span>`
+    : defaultAvatar(size);
 }
 const displayName = (id) => (id === me && account ? account.name : people[id][0]);
 const user = (i, size = 42, sub = "@" + people[i][1]) =>
@@ -308,9 +312,9 @@ function show(title, body, kind = "") {
 }
 const inputImage =
   '<input type="file" id="upload" accept="image/png,image/jpeg,image/webp" hidden>';
-const pickImage = (label) =>
+const pickImage = (label, withIcon = true) =>
   '<label class="upload" tabindex="0" aria-label="Upload photo">' +
-  icon("ImagePlus") +
+  (withIcon ? icon("ImagePlus") : "") +
   label +
   inputImage +
   "</label>";
@@ -321,7 +325,7 @@ function welcome(message = "") {
   show(
     "Welcome to Poetree",
     `<div class="form"><p>Rooted in words, connected by stories.</p>
-     ${message ? '<p role="alert">' + safe(message) + "</p>" : ""}
+     ${message ? '<p class="account-error" role="alert">' + safe(message) + "</p>" : ""}
      ${button("signup", "Create account", "primary")}
      ${button("login", "Log in", "outline")}</div>`,
     "account-dialog",
@@ -330,25 +334,30 @@ function welcome(message = "") {
 
 const countryName = (code) => new Intl.DisplayNames(["en"], { type: "region" }).of(code);
 
-function countryCheck() {
+function countryCheck(error = "", selection = account?.suggestedCountry) {
   if (!account) return welcome();
   if (account.country) return editProfile();
+  const message = error.startsWith("This country differs")
+    ? "This country differs from your connection’s location."
+    : error;
   const options = countries()
     .map(
       ([code, name]) =>
-        `<option value="${code}" ${code === account.suggestedCountry ? "selected" : ""}>${safe(name)}</option>`,
+        `<option value="${code}" ${code === selection ? "selected" : ""}>${safe(name)}</option>`,
     )
     .join("");
   show(
     "Verify your country",
     `<form id="verify-country" class="form">
-       <p>Select the country you’re connecting from. We compare it with your network location.</p>
+       <p>${error ? "Check your selection or try again on another network." : "Select the country you’re connecting from. We compare it with your network location."}</p>
        <label>Country<select name="country" required aria-describedby="country-help"><option value="">Choose a country</option>${options}</select></label>
-       <button class="primary">Verify country</button>
-       <small id="country-help">Your verification status stays private.</small>
+       ${message ? '<p class="account-error" id="country-help" role="alert">' + safe(message) + "</p>" : ""}
+       <button class="primary">${error ? "Try again" : "Verify country"}</button>
+       ${error ? "" : '<small id="country-help">Your verification status stays private.</small>'}
      </form>`,
     "account-dialog",
   );
+  if (error) $("#verify-country select").focus();
 }
 
 function editProfile() {
@@ -360,9 +369,9 @@ function editProfile() {
     editing ? "Edit profile" : "Make it yours",
     `<form id="edit" class="form">
      ${editing ? '<label>Pen name<input name="name" required maxlength="48" value="' + safe(account.name) + '"></label>' : "<p>Add a profile picture and a short bio, or skip this step.</p>"}
-     <div class="photo-field"><div id="preview">${avatar(me, 52)}</div>
-     ${pickImage("Upload picture")}${button("remove", "Use default", "link", "Use default picture")}</div>
-     <label>Bio<textarea name="bio" dir="auto" placeholder="A few words about you…" maxlength="240" rows="3" aria-describedby="bio-help">${safe(account.bio)}</textarea><small id="bio-help">Optional · 240 characters</small></label>
+     <div class="photo-field"><div id="preview">${avatar(me, 48)}</div>
+     ${pickImage("Upload picture", false)}<span class="profile-reset" ${selectedPhoto ? "" : "hidden"}>${button("remove", "Use default", "link", "Use default picture")}</span></div>
+     <label>Bio<textarea name="bio" dir="auto" placeholder="A few words about you…" maxlength="240" rows="1" aria-describedby="bio-help">${safe(account.bio)}</textarea><small id="bio-help">Optional · 240 characters</small></label>
      <button class="primary">Save profile</button>
      ${editing ? "" : button("skip", "Skip for now", "link skip-profile")}
      </form>`,
@@ -417,6 +426,10 @@ async function submitAccount(path, method, body, onSuccess) {
       render();
       welcome(error.message);
     } else {
+      if (form.id === "verify-country") {
+        countryCheck(error.message, form.elements.country.value);
+        return;
+      }
       const message = form.querySelector("[role=alert]") || document.createElement("p");
       message.setAttribute("role", "alert");
       message.className = "account-error";
@@ -746,8 +759,8 @@ function run(act) {
     case "remove":
       selectedPhoto = "";
       $("#upload").value = "";
-      return ($("#preview").innerHTML =
-        '<span class="avatar" style="--size:52px">' + tree + "</span>");
+      $(".profile-reset").hidden = true;
+      return ($("#preview").innerHTML = defaultAvatar(48));
     case "profile":
       return profile(i);
     case "poets":
@@ -1056,8 +1069,10 @@ panel.addEventListener("change", async (e) => {
     const result = canvas.toDataURL("image/jpeg", 0.83);
     if (form.id === "edit" && result.length > 145000)
       return toast("Choose a smaller profile photo.");
-    if (form.id === "edit") selectedPhoto = result;
-    else attachment = result;
+    if (form.id === "edit") {
+      selectedPhoto = result;
+      form.querySelector(".profile-reset").hidden = false;
+    } else attachment = result;
     $("#preview").innerHTML = '<img src="' + result + '" alt="Selected photo">';
   } catch {
     toast("This photo could not be opened. Try another file.");

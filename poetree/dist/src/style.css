@@ -20,11 +20,14 @@
 :root {
   --bg: #f7f8f4;
   --ink: #242e28;
-  --sub: #68716b;
+  --sub: #5c685f;
   --green: #335f48;
   --soft: #e6eee4;
   --gold: #986622;
-  --line: #e1e5dd;
+  --line: #d6dfd5;
+  --paper: #ffffff;
+  --blush: #faeeeb;
+  --error: #933c32;
   --serif: Lora, Georgia, serif;
   --width: min(1360px, 93%);
   --gutter: clamp(22px, 2.35vw, 38px);
@@ -340,6 +343,14 @@ kbd {
   width: 80%;
   height: 80%;
   object-fit: contain;
+}
+.avatar-default {
+  background: var(--soft);
+  color: var(--green);
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: calc(var(--size) * 0.458333);
+  line-height: 1.23;
 }
 .small-screen,
 #mobile {
@@ -1387,42 +1398,136 @@ dialog #toast {
     padding-inline: 9px;
   }
 }
-.account-dialog .form > p:first-child {
-  margin-top: 0;
+.account-dialog {
+  width: min(calc(100vw - 50px), 340px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  font-size: 15px;
+  line-height: 1.45;
 }
 .account-dialog .cap {
   align-items: start;
   border: 0;
-  padding-bottom: 0;
+  padding: 22px 22px 0;
+}
+.account-dialog .cap .tool {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 24px;
+  height: 24px;
+}
+.account-dialog .cap .tool svg {
+  width: 16px;
+  height: 16px;
 }
 .account-dialog .cap h2 {
-  font-size: 1.7rem;
-  letter-spacing: -.035em;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.23;
+  letter-spacing: normal;
 }
 .account-dialog .cap h2::before {
   content: "";
   display: block;
   width: 38px;
   height: 2px;
-  border-radius: 2px;
+  border-radius: 1px;
   background: var(--gold);
-  margin: 9px 0 13px;
+  margin: 0 0 16px;
 }
-.account-dialog .inside { padding-top: 12px; }
+.account-dialog .inside {
+  padding: 6px 22px 22px;
+}
+.account-dialog .form {
+  gap: 16px;
+}
+.account-dialog .form > p {
+  margin: 0;
+  color: var(--sub);
+}
+.account-dialog .form label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.account-dialog .form label input:not([type="checkbox"]),
+.account-dialog .form label textarea,
+.account-dialog .form label select {
+  margin-top: 7px;
+  min-height: 48px;
+  padding: 12px;
+  border-color: var(--line);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.45;
+  background-color: var(--paper);
+}
+.account-dialog .form label select {
+  padding-right: 36px;
+}
+.account-dialog input::placeholder,
+.account-dialog textarea::placeholder {
+  color: var(--sub);
+  opacity: 1;
+}
+.account-dialog .form small {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+}
 .account-dialog .form > .primary,
-.account-dialog .form > .outline { width: 100%; min-height: 44px; }
-.account-dialog .account-error {
-  color: #933c32;
-  background: #faeeeb;
-  padding: 10px 12px;
+.account-dialog .form > .outline,
+.account-dialog .skip-profile {
+  width: 100%;
+  min-height: 46px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.account-dialog .outline,
+.account-dialog .upload {
+  background: var(--paper);
+  border-color: var(--line);
+}
+.account-dialog .form .account-error {
+  color: var(--error);
+  background: var(--blush);
+  padding: 12px;
   border-radius: 8px;
   margin: 0;
+  font-size: 14px;
+  font-weight: 600;
 }
-.account-dialog .skip-profile { justify-self: center; min-height: 32px; }
-.photo-field { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
-.photo-field .upload { padding: 8px 9px; }
-.account-dialog #edit #preview > img { width: 52px; height: 52px; }
-.account-dialog #edit label small { display: block; margin-top: 5px; }
+.photo-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.account-dialog .photo-field .upload {
+  width: 150px;
+  min-height: 46px;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.profile-reset[hidden] {
+  display: none;
+}
+.account-dialog #edit #preview > img {
+  width: 48px;
+  height: 48px;
+}
+.account-dialog #edit #preview .avatar img {
+  width: 100%;
+  height: 100%;
+}
+.account-dialog #edit label small {
+  display: block;
+  margin-top: 7px;
+}
 .auth-entry {
   white-space: nowrap;
 }

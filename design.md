@@ -59,7 +59,7 @@ Values come from the named Figma variables.
 | `color/blush` | `#FAEEEB` | Mismatch alert background. |
 | `color/error` | `#933C32` | Mismatch alert text. |
 
-The website shares the canvas, ink, forest, sage, and gold values. Its current `--sub` (`#68716B`) and `--line` (`#E1E5DD`) differ from Figma's muted and line tokens. These remain reconciliation items.
+The website now shares these palette values. Its `--sub` is `#5C685F` and `--line` is `#D6DFD5`; paper, blush, and error also have semantic CSS variables.
 
 ## Typography
 
@@ -73,15 +73,19 @@ The website shares the canvas, ink, forest, sage, and gold values. Its current `
 | Field label and alert | DM Sans / 600 | 14 px | 1.45 |
 | Helper text | DM Sans / 400 | 13 px | 1.45 |
 
-The website bundles Lora, Lora italic, and DM Sans in `dist/assets/`; CSS names DM Sans `DM`. Its general body style is 16 px / 1.5, with Lora headings. Those defaults are separate from the Figma account-screen measurements.
+The website bundles Lora, Lora italic, and DM Sans in `dist/assets/`; CSS names DM Sans `DM`. Its general body style remains 16 px / 1.5. Account dialogs use the Figma measurements above, including 28 px Lora headings with normal tracking, 15 px body and button text, 14 px labels, and 13 px helper text.
+
+Website account panels use a maximum width of 340 px, shrinking below that when necessary, with 22 px padding, a 16 px radius, 48 px inputs, and 46 px actions. Bio starts as a single row and remains vertically resizable. The upload control is 150 × 46 px. A close button remains available for modal accessibility; the Figma frames show standalone screens.
 
 ## Interactions & Implementation Status
 
 The Figma prototype has 17 instant click connections. The welcome screen connects to signup and login. Signup opens email confirmation, and Resend code opens the resend confirmation. Both confirmation screens lead to country verification. The country field opens the chooser, whose two examples lead to profile setup and the mismatch screen. Try again returns to country verification. Saving or skipping profile setup opens the reading room, where Back to welcome restarts the prototype. The login path demonstrates a returning member landing in the reading room.
 
-In the website, Create account and Log in redirect to Cognito forms styled with Poetree’s palette. After authentication, account loading opens country verification when needed, then profile setup. The API compares the chosen country with the connection's apparent country. Errors appear inline and submission controls disable while requests run. Profile saving closes the dialog. Skipping leaves the default tree picture and an empty bio. Travel and VPNs can affect the country check.
+In the website, Create account and Log in redirect to Cognito forms styled with Poetree’s palette. After authentication, account loading opens country verification when needed, then profile setup. The API compares the chosen country with the connection's apparent country. Errors appear inline and submission controls disable while requests run. Profile saving closes the dialog. Skipping leaves the sage “P” avatar and an empty bio. Uploading a picture exposes Use default; resetting restores the same avatar. Travel and VPNs can affect the country check.
 
-Browser checks passed for login, country match and mismatch, skipping setup, profile persistence, and logout. The signup form was reachable. Delivery of an email verification code to a real inbox remains untested.
+Previous AWS-backed browser checks passed for login, country match and mismatch, skipping setup, profile persistence, and logout. The signup form was reachable. Delivery of an email verification code to a real inbox remains untested.
+
+The country-mismatch state now uses the Figma instruction, concise alert, and Try again label. It retains the selected country and returns focus to the selector so the user can correct and resubmit it.
 
 ## Community Website Views
 
@@ -89,9 +93,13 @@ Code provides Home, Explore, Messages, Chat rooms, Bookmarks, Competitions, Lead
 
 Desktop CSS uses three columns capped at 1360 px. At 1070 px the left navigation becomes an icon rail. At 914 px the right sidebar hides. At 779 px the site switches to one column with bottom navigation. Further adjustments occur at 1270, 555, and 370 px. The Figma account screens are 390 px wide.
 
+## Visual Verification
+
+On 2026-12-26, local browser checks passed at 320, 390, and 1440 px using isolated account API fixtures. These checks cover welcome/Escape, country mismatch and retry, selection and focus retention, profile photo upload/reset/save, skip persistence, and absence of horizontal overflow or runtime errors. They do not validate live signup or email delivery.
+
+At 390 px, the profile panel measures 340 × 453 px, matching Figma. The bio field is 294 × 48 px, avatar 48 × 48 px, upload control 150 × 46 px, and primary action 294 × 46 px. Mobile profile and country-error screenshots were visually compared with the retrieved Figma renders. All four community state tests, JavaScript syntax checks, and formatting checks passed.
+
 ## Remaining Review Items
 
-- Reconcile website muted and border colors, avatar treatment, and account typography with Figma.
 - Record desktop account layouts and keyboard, focus, loading, disabled, and validation states not yet represented in Figma.
 - Verify real email-code delivery; distinguish prototype navigation from working account behavior.
-- Run community state tests with `node --test` from `poetree/`; record browser checks separately.
