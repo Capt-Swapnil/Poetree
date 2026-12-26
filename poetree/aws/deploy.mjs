@@ -1,0 +1,208 @@
+import { randomBytes } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const region = process.env.AWS_REGION || "us-east-1";
+const stackName = process.env.POETREE_STACK || "poetree-accounts";
+const site = new URL(process.env.POETREE_SITE || "https://poetree-reading-room.muddyverbena8.chatgpt.site");
+const browserOrigins = [site.origin, "http://localhost:4173", "http://127.0.0.1:4173"];
+const callbacks = browserOrigins.map((origin) => origin + "/");
+const ref = (name) => ({ Ref: name });
+const get = (name, attribute) => ({ "Fn::GetAtt": [name, attribute] });
+const sub = (template) => ({ "Fn::Sub": template });
+const resource = (Type, Properties, other = {}) => ({ Type, Properties, ...other });
+const retained = { DeletionPolicy: "Retain", UpdateReplacePolicy: "Retain" };
+
+function aws(args, acceptMissing = false) {
+  const result = spawnSync("aws", [...args, "--region", region, "--no-cli-pager", "--output", "json"],
+    { encoding: "utf8", maxBuffer: 4 * 1024 * 1024 });
+  if (acceptMissing && /Stack with id .* does not exist/iu.test(result.stderr || "")) return null;
+  if (result.status !== 0) throw new Error(result.stderr || result.error?.message || "AWS CLI failed");
+  return JSON.parse(result.stdout || "null");
+}
+
+const identity = aws(["sts", "get-caller-identity"]);
+const domain = "poetree-" + identity.Account + "-" + region;
+const issuer = sub("https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${Users}");
+const resources = {
+  Users: resource("AWS::Cognito::UserPool", {
+    UserPoolName: stackName,
+    UserPoolTier: "LITE",
+    DeletionProtection: "ACTIVE",
+    UsernameAttributes: ["email"],
+    UsernameConfiguration: { CaseSensitive: false },
+    AutoVerifiedAttributes: ["email"],
+    AdminCreateUserConfig: { AllowAdminCreateUserOnly: false },
+    AccountRecoverySetting: { RecoveryMechanisms: [{ Name: "verified_email", Priority: 1 }] },
+    VerificationMessageTemplate: {
+      DefaultEmailOption: "CONFIRM_WITH_CODE",
+      EmailSubject: "Verify your Poetree email",
+      EmailMessage: "Your Poetree verification code is {####}.",
+    },
+    Policies: { PasswordPolicy: { MinimumLength: 12 } },
+  }, retained),
+  Client: resource("AWS::Cognito::UserPoolClient", {
+    UserPoolId: ref("Users"),
+    ClientName: "Poetree Web",
+    GenerateSecret: false,
+    PreventUserExistenceErrors: "ENABLED",
+    AllowedOAuthFlowsUserPoolClient: true,
+    AllowedOAuthFlows: ["code"],
+    AllowedOAuthScopes: ["openid", "email"],
+    SupportedIdentityProviders: ["COGNITO"],
+    CallbackURLs: callbacks,
+    LogoutURLs: callbacks,
+    ExplicitAuthFlows: ["ALLOW_REFRESH_TOKEN_AUTH"],
+    EnableTokenRevocation: true,
+    IdTokenValidity: 1,
+    AccessTokenValidity: 1,
+    RefreshTokenValidity: 1,
+    TokenValidityUnits: { IdToken: "hours", AccessToken: "hours", RefreshToken: "days" },
+  }),
+  LoginDomain: resource("AWS::Cognito::UserPoolDomain", {
+    Domain: domain, UserPoolId: ref("Users"), ManagedLoginVersion: 1,
+  }),
+  Accounts: resource("AWS::DynamoDB::Table", {
+    BillingMode: "PAY_PER_REQUEST",
+    AttributeDefinitions: [{ AttributeName: "id", AttributeType: "S" }],
+    KeySchema: [{ AttributeName: "id", KeyType: "HASH" }],
+    DeletionProtectionEnabled: true,
+  }, retained),
+  Logs: resource("AWS::Logs::LogGroup", {
+    LogGroupName: "/aws/lambda/" + stackName, RetentionInDays: 7,
+  }),
+  Role: resource("AWS::IAM::Role", {
+    AssumeRolePolicyDocument: { Version: "2012-10-17", Statement: [{
+      Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" }, Action: "sts:AssumeRole",
+    }] },
+    Policies: [{ PolicyName: "AccountStorageAndLogs", PolicyDocument: { Version: "2012-10-17", Statement: [
+      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:UpdateItem"], Resource: get("Accounts", "Arn") },
+      { Effect: "Allow", Action: ["logs:CreateLogStream", "logs:PutLogEvents"], Resource: get("Logs", "Arn") },
+    ] } }],
+  }),
+  Function: resource("AWS::Lambda::Function", {
+    FunctionName: stackName,
+    Role: get("Role", "Arn"),
+    Runtime: "python3.13",
+    Handler: "index.handler",
+    Timeout: 6,
+    Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), ORIGIN_KEY: ref("OriginKey") } },
+    Code: { ZipFile: readFileSync(new URL("./account.py", import.meta.url), "utf8") },
+  }),
+  Api: resource("AWS::ApiGatewayV2::Api", {
+    Name: stackName,
+    ProtocolType: "HTTP",
+    CorsConfiguration: {
+      AllowOrigins: browserOrigins,
+      AllowMethods: ["GET", "PUT", "POST", "OPTIONS"],
+      AllowHeaders: ["authorization", "content-type"],
+      MaxAge: 300,
+    },
+  }),
+  Stage: resource("AWS::ApiGatewayV2::Stage", {
+    ApiId: ref("Api"), StageName: "$default", AutoDeploy: true,
+    DefaultRouteSettings: { ThrottlingBurstLimit: 15, ThrottlingRateLimit: 10 },
+  }),
+  Auth: resource("AWS::ApiGatewayV2::Authorizer", {
+    ApiId: ref("Api"), AuthorizerType: "JWT", Name: "PoetreeVerifiedAccount",
+    IdentitySource: ["$request.header.Authorization"],
+    JwtConfiguration: { Issuer: issuer, Audience: [ref("Client")] },
+  }),
+  Integration: resource("AWS::ApiGatewayV2::Integration", {
+    ApiId: ref("Api"), IntegrationType: "AWS_PROXY",
+    IntegrationUri: get("Function", "Arn"), PayloadFormatVersion: "2.0",
+  }),
+  Invoke: resource("AWS::Lambda::Permission", {
+    FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
+    SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/account*"),
+  }),
+  Cache: resource("AWS::CloudFront::CachePolicy", {
+    CachePolicyConfig: {
+      Name: stackName + "-no-cache", DefaultTTL: 0, MaxTTL: 1, MinTTL: 0,
+      ParametersInCacheKeyAndForwardedToOrigin: {
+        CookiesConfig: { CookieBehavior: "none" },
+        HeadersConfig: { HeaderBehavior: "whitelist", Headers: ["Authorization"] },
+        QueryStringsConfig: { QueryStringBehavior: "none" },
+        EnableAcceptEncodingGzip: false,
+      },
+    },
+  }),
+  OriginRequest: resource("AWS::CloudFront::OriginRequestPolicy", {
+    OriginRequestPolicyConfig: {
+      Name: stackName + "-account-location",
+      CookiesConfig: { CookieBehavior: "none" },
+      QueryStringsConfig: { QueryStringBehavior: "none" },
+      HeadersConfig: { HeaderBehavior: "whitelist",
+        Headers: ["CloudFront-Viewer-Country", "Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers"] },
+    },
+  }),
+  Edge: resource("AWS::CloudFront::Distribution", {
+    DistributionConfig: {
+      Enabled: true,
+      Comment: "Poetree country verification",
+      Origins: [{
+        Id: "accounts", DomainName: sub("${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}"),
+        CustomOriginConfig: { OriginProtocolPolicy: "https-only", OriginSSLProtocols: ["TLSv1.2"] },
+        OriginCustomHeaders: [{ HeaderName: "X-Poetree-Origin", HeaderValue: ref("OriginKey") }],
+      }],
+      DefaultCacheBehavior: {
+        TargetOriginId: "accounts", ViewerProtocolPolicy: "https-only",
+        AllowedMethods: ["GET", "HEAD", "OPTIONS", "PUT", "PATCH", "POST", "DELETE"],
+        CachedMethods: ["GET", "HEAD"], CachePolicyId: ref("Cache"),
+        OriginRequestPolicyId: ref("OriginRequest"),
+      },
+    },
+  }),
+};
+for (const [name, path] of Object.entries({
+  ReadAccount: "GET /account", VerifyCountry: "POST /account/country", SaveProfile: "PUT /account/profile",
+})) {
+  resources[name] = resource("AWS::ApiGatewayV2::Route", {
+    ApiId: ref("Api"), RouteKey: path, Target: sub("integrations/${Integration}"),
+    AuthorizationType: "JWT", AuthorizerId: ref("Auth"),
+  });
+}
+const template = {
+  AWSTemplateFormatVersion: "2010-09-09",
+  Description: "Poetree account and country verification API",
+  Parameters: { OriginKey: { Type: "String", NoEcho: true, MinLength: 48 } },
+  Resources: resources,
+  Outputs: {
+    clientId: { Value: ref("Client") },
+    userPoolId: { Value: ref("Users") },
+    loginOrigin: { Value: "https://" + domain + ".auth." + region + ".amazoncognito.com" },
+    accountOrigin: { Value: sub("https://${Edge.DomainName}") },
+    apiOrigin: { Value: get("Api", "ApiEndpoint") },
+  },
+};
+
+const existing = aws(["cloudformation", "describe-stacks", "--stack-name", stackName], true);
+if (process.argv.includes("--outputs")) {
+  const output = Object.fromEntries(existing.Stacks[0].Outputs.map(({OutputKey, OutputValue}) => [OutputKey, OutputValue]));
+  writeFileSync(new URL("../dist/src/aws-config.js", import.meta.url), "export default " +
+    JSON.stringify({clientId: output.clientId, loginOrigin: output.loginOrigin, accountOrigin: output.accountOrigin}, null, 2) + ";\n");
+  console.log(JSON.stringify(output));
+} else {
+  const temp = mkdtempSync(join(tmpdir(), "poetree-deploy-"));
+  const input = join(temp, "stack.json");
+  try {
+    writeFileSync(input, JSON.stringify({
+      StackName: stackName, TemplateBody: JSON.stringify(template), Capabilities: ["CAPABILITY_IAM"],
+      Parameters: [existing ? { ParameterKey: "OriginKey", UsePreviousValue: true } :
+        { ParameterKey: "OriginKey", ParameterValue: randomBytes(32).toString("hex") }],
+    }), {mode: 0o600});
+    const action = existing ? "update-stack" : "create-stack";
+    try {
+      aws(["cloudformation", action, "--cli-input-json", "file://" + input]);
+      console.log(stackName + " " + action + " accepted in " + region);
+    } catch (error) {
+      if (!error.message.includes("No updates are to be performed")) throw error;
+      console.log(stackName + " is already up to date");
+    }
+  } finally {
+    rmSync(input, {force: true});
+    rmdirSync(temp);
+  }
+}

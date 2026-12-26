@@ -1,0 +1,118 @@
+"""Account API behind API Gateway's Cognito JWT authorizer."""
+import base64
+import binascii
+import hmac
+import json
+import os
+import re
+from datetime import datetime, timezone
+
+import boto3
+from botocore.exceptions import ClientError
+
+table = boto3.resource("dynamodb").Table(os.environ["ACCOUNT_TABLE"])
+
+
+def response(status, **payload):
+    return {
+        "statusCode": status,
+        "headers": {"cache-control": "no-store", "content-type": "application/json",
+                    "x-content-type-options": "nosniff"},
+        "body": json.dumps(payload),
+    }
+
+
+def country_code(text):
+    return text if isinstance(text, str) and re.fullmatch(r"[A-Z]{2}", text) and text not in ("XX", "ZZ") else None
+
+
+def valid_photo(value):
+    if value == "":
+        return True
+    if not isinstance(value, str) or not value.startswith("data:image/jpeg;base64,"):
+        return False
+    if len(value) > 145000:
+        return False
+    try:
+        binary = base64.b64decode(value.split(",", 1)[1], validate=True)
+    except (ValueError, binascii.Error):
+        return False
+    return binary.startswith(b"\xff\xd8\xff") and binary.endswith(b"\xff\xd9")
+
+
+def handler(event, _context):
+    headers = event.get("headers") or {}
+    if not hmac.compare_digest(headers.get("x-poetree-origin", ""), os.environ["ORIGIN_KEY"]):
+        return response(403, error="Use the Poetree account endpoint.")
+    context = event["requestContext"]
+    claims = context.get("authorizer", {}).get("jwt", {}).get("claims", {})
+    if claims.get("token_use") != "id" or str(claims.get("email_verified")).lower() != "true" or not claims.get("sub"):
+        return response(403, error="Sign in with a confirmed email.")
+    key = {"id": claims["sub"]}
+    detected = country_code(headers.get("cloudfront-viewer-country"))
+
+    def account():
+        profile = table.get_item(Key=key, ConsistentRead=True).get("Item", {})
+        return response(
+            200,
+            id=claims["sub"],
+            name=profile.get("name", claims.get("nickname", "Poetree member")),
+            country=profile.get("country"),
+            countryVerifiedAt=profile.get("verifiedAt"),
+            suggestedCountry=detected,
+            setup=profile.get("setup", False),
+            bio=profile.get("bio", ""),
+            photo=profile.get("photo", ""),
+        )
+
+    route = context["routeKey"]
+    if route == "GET /account":
+        return account()
+    try:
+        raw = event.get("body") or "{}"
+        if len(raw) > 152000:
+            return response(413, error="Choose a smaller photo.")
+        payload = json.loads(raw)
+        if not isinstance(payload, dict):
+            raise ValueError()
+    except (ValueError, TypeError):
+        return response(400, error="Invalid request.")
+
+    if route == "POST /account/country":
+        country = country_code(payload.get("country"))
+        if not country or country != detected:
+            return response(422, error=(
+                "We couldn't detect your connection’s country. Try again on another network."
+                if not detected else "This country differs from your connection’s location. Check your selection and try again."
+            ))
+        try:
+            table.update_item(Key=key,
+                              UpdateExpression="SET country = :country, verifiedAt = :now",
+                              ConditionExpression="attribute_not_exists(country)",
+                              ExpressionAttributeValues={":country": country, ":now": datetime.now(timezone.utc).isoformat()})
+        except ClientError as error:
+            if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                raise
+        return account()
+
+    if route == "PUT /account/profile":
+        name = payload.get("name", "Poetree member")
+        bio = payload.get("bio", "")
+        photo = payload.get("photo", "")
+        if (not isinstance(name, str) or not 1 <= len(name.strip()) <= 48
+                or not isinstance(bio, str) or len(bio) > 240 or not valid_photo(photo)):
+            return response(400, error="Check the pen name, bio length, and photo size.")
+        try:
+            table.update_item(
+                Key=key, UpdateExpression="SET #name = :name, bio = :bio, photo = :photo, setup = :done",
+                ExpressionAttributeNames={"#name": "name"},
+                ExpressionAttributeValues={":name": name.strip(), ":bio": bio.strip(), ":photo": photo, ":done": True},
+                ConditionExpression="attribute_exists(verifiedAt)",
+            )
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return response(409, error="Verify your country first.")
+            raise
+        return account()
+
+    return response(404, error="Account route unavailable.")

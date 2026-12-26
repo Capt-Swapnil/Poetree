@@ -1,0 +1,9 @@
+.banner-customizable { background-color: #edf1e9; padding: 18px 0; }
+.background-customizable { background-color: #f7f8f4; }
+.label-customizable { color: #242e28; }
+.inputField-customizable { color: #242e28; border-color: #b3c5b5; }
+.inputField-customizable:focus { border-color: #986622; }
+.submitButton-customizable { background-color: #335f48; color: #fff; }
+.submitButton-customizable:hover { background-color: #254b39; color: #fff; }
+.redirect-customizable { color: #335f48; }
+.textDescription-customizable { color: #242e28; }

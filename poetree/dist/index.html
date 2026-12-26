@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'">
+<meta name="description" content="Poetree — Rooted in words, connected by stories. Read poems, publish your writing and meet fellow poets.">
+<title>Poetree · Home</title>
+<link rel="icon" href="./assets/tree.svg">
+<link rel="stylesheet" href="./src/style.css">
+<link rel="preload" href="./assets/lora.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./assets/waters.png" as="image">
+</head>
+<body>
+<header id="top"></header>
+<div class="layout">
+<aside id="left"></aside>
+<main id="feed"></main>
+<aside id="right"></aside>
+</div>
+<nav id="mobile" aria-label="Mobile navigation"></nav>
+<dialog id="panel" aria-labelledby="heading"></dialog>
+<div role="status" id="toast"></div>
+<script type="module" src="./src/app.js"></script>
+</body>
+</html>

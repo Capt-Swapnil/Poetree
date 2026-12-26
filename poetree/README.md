@@ -1,0 +1,23 @@
+# Poetree
+
+Rooted in words, connected by stories.
+
+Run `python -m http.server 4173 --bind 127.0.0.1 --directory dist` here and open http://127.0.0.1:4173. Run `node --test` for the state tests.
+
+Choose Log in or Create account to enter the AWS-backed account flow. Cognito handles email confirmation and password recovery. Poetree checks the selected country against the country CloudFront associates with the connection, then offers optional profile setup. A skipped profile uses the default picture and an empty bio. This check verifies the connection’s apparent country. Travel and VPNs can affect it.
+
+Profiles are saved per account on AWS. The feed, chat, Leaves and other community features still use sample data and browser-local storage. To deploy the account stack, run `node aws/deploy.mjs` with an authenticated AWS CLI and wait for CloudFormation to finish. Run `node aws/deploy.mjs --outputs` to regenerate the frontend configuration. The defaults target the private Poetree preview and port 4173 for local development. Use `POETREE_SITE`, `POETREE_STACK`, and `AWS_REGION` to configure another environment. The frontend configuration contains public endpoint addresses and the public Cognito client ID.
+
+## Assets
+
+The opening landscape was generated for Poetree. The tree and botanical sprig are custom SVGs. Lucide icons, Lora and DM Sans are bundled with licenses in dist/assets. Unsplash portraits and landscape photographs illustrate fictional accounts and posts. The pictured people are unrelated to the fictional writing.
+
+- [0.jpg](https://images.unsplash.com/photo-1494790108377-be9c29b29330)
+- [1.jpg](https://images.unsplash.com/photo-1500648767791-00dcc994a43e)
+- [2.jpg](https://images.unsplash.com/photo-1534528741775-53994a69daeb)
+- [3.jpg](https://images.unsplash.com/photo-1506794778202-cad84cf45f1d)
+- [4.jpg](https://images.unsplash.com/photo-1531123897727-8f129e1688ce)
+- [5.jpg](https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d)
+- [6.jpg](https://images.unsplash.com/photo-1470770841072-f978cf4d019e)
+- [7.jpg](https://images.unsplash.com/photo-1519682337058-a94d519337bc)
+- [8.jpg](https://images.unsplash.com/photo-1470252649378-9c29740c9fa8)

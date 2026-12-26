@@ -1,0 +1,38 @@
+# Repository Guidelines
+
+## Project Structure & Module Organization
+
+Poetree is a static website prototype in `poetree/`. The deployable source lives in `poetree/dist/` with the HTML entry point, `src/` modules and styles, and `assets/` images, fonts and licenses. Edit those files directly. Browser-local demo interactions have no production backend.
+
+Tests live under `poetree/tests/`. The site configuration lives at the project root inside `poetree/`.
+
+## Build, Test, and Development Commands
+
+Run the following from `poetree/` with Python 3 and Node.js 22 or newer installed. The website needs no dependency installation or build.
+
+- `python -m http.server 4173 --bind 127.0.0.1 --directory dist` serves http://127.0.0.1:4173.
+- `node --test` discovers the tests under `tests/`.
+- `npx --yes @biomejs/biome@2.6.12 format --write dist/src tests` installs and runs the formatter.
+- `npx --yes @biomejs/biome@2.6.12 lint dist/src tests` installs and runs the linter.
+
+Useful repository checks include:
+
+- `git status --short` — review pending changes before and after editing.
+- `git diff --check` — detect whitespace errors in tracked changes.
+- `git diff` — inspect unstaged changes to tracked files.
+
+When introducing tooling, document its installation steps and exact build, test, and local development commands here.
+
+## Coding Style & Naming Conventions
+
+Follow `poetree/biome.json` for JavaScript and CSS. Use descriptive names, consistent indentation, and small modules with a clear purpose. Prefer lowercase, hyphen-separated documentation filenames, except for conventional names such as `README.md` and `AGENTS.md`.
+
+## Testing Guidelines
+
+Use Node's built-in test runner and name test files `*.test.mjs`. Verify layout changes in a desktop browser and at narrow mobile widths.
+
+## Commit & Pull Request Guidelines
+
+There is no commit history from which to infer conventions. Use concise, imperative subjects, such as `Add initial project structure`, and keep each commit focused.
+
+Pull requests should explain the change, its purpose, and validation performed. Link related issues when applicable, and include screenshots for visible interface changes. Explicitly identify checks that could not be run.

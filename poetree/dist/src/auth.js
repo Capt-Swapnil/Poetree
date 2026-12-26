@@ -1,0 +1,105 @@
+let config;
+try {
+  ({ default: config } = await import("./aws-config.js"));
+} catch {
+  // A local static checkout can still serve the design preview before deployment.
+}
+
+const sessionKey = "poetree.account.session";
+const flowKey = "poetree.account.flow";
+const randomValue = () => base64Url(crypto.getRandomValues(new Uint8Array(32)));
+const base64Url = (bytes) =>
+  btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+const callback = () => location.origin + "/";
+export const hasSession = () => Boolean(sessionStorage.getItem(sessionKey));
+
+export async function startAuth(mode) {
+  if (!config) throw new Error("The account service has not been configured for this preview.");
+  const verifier = randomValue();
+  const state = randomValue();
+  const challenge = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  sessionStorage.setItem(flowKey, JSON.stringify({ verifier, state, created: Date.now() }));
+  const target = new URL(mode === "signup" ? "/signup" : "/oauth2/authorize", config.loginOrigin);
+  target.search = new URLSearchParams({
+    client_id: config.clientId,
+    redirect_uri: callback(),
+    response_type: "code",
+    scope: "openid email",
+    state,
+    code_challenge: base64Url(new Uint8Array(challenge)),
+    code_challenge_method: "S256",
+  });
+  location.assign(target);
+}
+
+export async function finishAuth() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has("code") && !url.searchParams.has("error")) return;
+  const code = url.searchParams.get("code");
+  const saved = JSON.parse(sessionStorage.getItem(flowKey) || "null");
+  const state = url.searchParams.get("state");
+  sessionStorage.removeItem(flowKey);
+  for (const name of ["code", "state", "error", "error_description"]) url.searchParams.delete(name);
+  history.replaceState(null, "", url);
+  if (!config || !code || !saved || state !== saved.state || Date.now() - saved.created > 3600000) {
+    throw new Error("Your sign-in could not be completed. Start again from Poetree.");
+  }
+  const result = await fetch(new URL("/oauth2/token", config.loginOrigin), {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      client_id: config.clientId,
+      redirect_uri: callback(),
+      code,
+      code_verifier: saved.verifier,
+    }),
+    cache: "no-store",
+  });
+  if (!result.ok) throw new Error("Your sign-in has expired. Start again from Poetree.");
+  const { id_token: idToken } = await result.json();
+  if (!idToken) throw new Error("Cognito did not return an account session.");
+  sessionStorage.setItem(sessionKey, idToken);
+}
+
+export async function getAccount(path = "", method = "GET", body) {
+  const token = sessionStorage.getItem(sessionKey);
+  if (!config || !token) throw new Error("Sign in to continue.");
+  const headers = { Authorization: "Bearer " + token };
+  if (body) headers["Content-Type"] = "application/json";
+  const result = await fetch(config.accountOrigin + "/account" + path, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+  });
+  if (result.status === 401) {
+    sessionStorage.removeItem(sessionKey);
+    throw new Error("Your session has expired. Sign in again to continue.");
+  }
+  const data = await result.json();
+  if (!result.ok)
+    throw new Error(data.error || "The account service is unavailable. Please retry.");
+  return data;
+}
+
+export function signOut() {
+  sessionStorage.removeItem(sessionKey);
+  sessionStorage.removeItem(flowKey);
+  const url = new URL("/logout", config.loginOrigin);
+  url.search = new URLSearchParams({ client_id: config.clientId, logout_uri: callback() });
+  location.assign(url);
+}
+
+const regionCodes =
+  "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW";
+
+export function countries(language = "en") {
+  const names = new Intl.DisplayNames([language], { type: "region" });
+  return regionCodes
+    .split(" ")
+    .map((code) => [code, names.of(code)])
+    .sort((a, b) => a[1].localeCompare(b[1], language));
+}
