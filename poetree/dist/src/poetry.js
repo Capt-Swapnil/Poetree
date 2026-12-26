@@ -27,6 +27,7 @@ export function createPoetry({
   let review = false;
   let promptText = "";
   let publishing = false;
+  let followingOnly = false;
   const likes = new Map();
   const pendingLikes = new Set();
   const pendingComments = new Map();
@@ -35,6 +36,7 @@ export function createPoetry({
   const storedPoems = () => (state().savedPoems ??= {});
   const publicationPath = (id) => "/poems/" + encodeURIComponent(id);
   const countryName = new Intl.DisplayNames(["en"], { type: "region" });
+  const hiddenAuthor = id => [...(account()?.ignoredUsers || []), ...(account()?.blockedUsers || [])].includes(id);
 
   function author(poem) {
     return button("publicProfile:" + poem.authorId, safe(poem.authorName), "poem-author");
@@ -128,7 +130,7 @@ export function createPoetry({
     if (!poems.length)
       return `<section class="card box poetry-empty"><h2>No poems published yet</h2><p>Share the first poem with the reading room.</p>${button("write:Poem", "Write a poem", "outline")}</section>`;
     return (
-      poems.map(card).join("") +
+      poems.filter(poem => !hiddenAuthor(poem.authorId) && (!followingOnly || account()?.followingUsers?.includes(poem.authorId))).map(card).join("") +
       (cursor
         ? button("morePoems", loading ? "Loading…" : "Load more poems", "outline more-poems")
         : "")
@@ -253,7 +255,7 @@ export function createPoetry({
       list.insertAdjacentHTML(
         "beforeend",
         result.comments
-          .filter((c) => !shown.has(c.id))
+          .filter((c) => !shown.has(c.id) && !hiddenAuthor(c.authorId))
           .map(commentMarkup)
           .join(""),
       );
@@ -325,6 +327,8 @@ export function createPoetry({
     const heading = panel.querySelector("#heading");
     try {
       const profile = await request("/profiles/" + encodeURIComponent(id));
+      const relation = account() && account().id !== id
+        ? await request("/relationships/" + id, { authenticated: true }) : null;
       if (!heading.isConnected || !panel.open) return;
       const photo = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(profile.photo)
         ? '<img alt="" src="' + safe(profile.photo) + '">'
@@ -353,6 +357,7 @@ export function createPoetry({
             ${photo || '<span aria-hidden="true">P</span>'}</span>
             <div><h2>${safe(profile.name)}</h2><p><strong>Country</strong> · ${safe(countryName.of(profile.country))}</p></div>
           </div>
+          <p><b>${profile.followerCount ?? 0}</b> followers · <b>${profile.followingCount ?? 0}</b> following</p>
           <div class="profile-controls">
             ${
               own
@@ -361,6 +366,10 @@ export function createPoetry({
                 : button("walletGift:" + id, icon("Gift", 17) + "Gift Leaves", "outline")
             }
           </div>
+          ${relation ? '<div class="profile-controls">' +
+            (relation.blocked || relation.blockedByOther ? "" : button("socialFollow:" + id, relation.following ? "Unfollow" : "Follow", "primary")) +
+            button("socialIgnore:" + id, relation.ignored ? "Unignore" : "Ignore", "outline") +
+            button("socialBlock:" + id, relation.blocked ? "Unblock" : "Block", "outline") + "</div>" : ""}
           <div class="profile-sections">
             ${profile.bio ? '<section class="profile-about"><h3>About</h3><p dir="auto">' + safe(profile.bio) + "</p></section>" : ""}
             <section class="profile-publications"><h3>Published poems</h3>
@@ -374,6 +383,24 @@ export function createPoetry({
       if (heading.isConnected && panel.open)
         show("Poet profile", `<p role="alert">${safe(error.message)}</p>`);
     }
+  }
+
+  let savingRelationship = false;
+  async function changeRelationship(id, action) {
+    if (savingRelationship) return;
+    savingRelationship = true;
+    try {
+      const current = await request("/relationships/" + id, { authenticated: true });
+      const field = { follow: "following", ignore: "ignored", block: "blocked" }[action];
+      await request("/relationships/" + id, {
+        method: "PUT", authenticated: true, body: { action, enabled: !current[field] },
+      });
+      const fresh = await request("/account", { authenticated: true });
+      Object.assign(account(), fresh);
+      redraw();
+      await openProfile(id);
+    } catch (error) { toast(error.message); }
+    finally { savingRelationship = false; }
   }
 
   function bookmarks() {
@@ -520,6 +547,10 @@ export function createPoetry({
   }
 
   const actions = {
+    followingPoems: () => { followingOnly = !followingOnly; redraw(); },
+    socialFollow: id => changeRelationship(id, "follow"),
+    socialIgnore: id => changeRelationship(id, "ignore"),
+    socialBlock: id => changeRelationship(id, "block"),
     refreshPoems: () => load(),
     morePoems: () => load(true),
     readPoem: open,

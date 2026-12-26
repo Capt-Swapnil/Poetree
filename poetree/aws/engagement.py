@@ -53,6 +53,8 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
                      **engagement_counts(poem))
 
     member = claims["sub"]
+    if contact_blocked(member, poem["authorId"]):
+        return reply(403, error="Interaction is unavailable between these accounts.")
     like_key = "L#" + member
     if route == "GET /poems/{id}/like":
         return reply(200, liked=entry(like_key) is not None, **engagement_counts(poem))

@@ -147,6 +147,8 @@ def wallet_request(event, member, accounts, ledger, reply):
 
         entries = [put_record({**receipt_key, **signature})]
         if is_gift:
+            if contact_blocked(member, target):
+                return reply(403, error="Gifting is unavailable between these accounts.")
             destination = account_item(target)
             if not destination.get("verifiedAt"):
                 return reply(404, error="This poet can’t receive gifts right now.")

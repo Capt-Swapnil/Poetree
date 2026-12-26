@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { deflateSync } from "node:zlib";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -145,7 +146,10 @@ const resources = {
     Handler: "index.handler",
     Timeout: 6,
     Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), ORIGIN_KEY: ref("OriginKey") } },
-    Code: { ZipFile: ["poems.py", "engagement.py", "wallet.py", "account.py"].map(path => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n") },
+    Code: { ZipFile: "import zlib, base64\nexec(compile(zlib.decompress(base64.b64decode('" +
+      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "account.py"].map(path =>
+        readFileSync(new URL(path, import.meta.url), "utf8")).join("\n"))).toString("base64") +
+      "')), 'poetree.py', 'exec'))\n" },
   }),
   Api: resource("AWS::ApiGatewayV2::Api", {
     Name: stackName,
@@ -181,6 +185,10 @@ const resources = {
   InvokeProfiles: resource("AWS::Lambda::Permission", {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
     SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/GET/profiles/*"),
+  }),
+  InvokeRelationships: resource("AWS::Lambda::Permission", {
+    FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
+    SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/relationships/*"),
   }),
   Cache: resource("AWS::CloudFront::CachePolicy", {
     CachePolicyConfig: {
@@ -225,6 +233,7 @@ for (const [name, path] of Object.entries({
   PublishPoem: "POST /poems", DeletePoem: "DELETE /poems/{id}",
   GetLike: "GET /poems/{id}/like", SetLike: "PUT /poems/{id}/like", AddComment: "POST /poems/{id}/comments",
   ReadWallet: "GET /account/wallet", SendGift: "POST /account/wallet/gifts",
+  ReadRelationship: "GET /relationships/{id}", WriteRelationship: "PUT /relationships/{id}",
   UnlockStyle: "POST /account/wallet/unlocks", ApplyStyle: "PUT /account/wallet/style",
 })) {
   resources[name] = resource("AWS::ApiGatewayV2::Route", {

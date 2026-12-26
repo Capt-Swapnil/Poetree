@@ -85,6 +85,8 @@ def handler(event, _context):
             poems=[{key: poem[key] for key in ("id", "title", "language")} for poem in publications]
                   if publications is not None else None,
             **profile_style(public),
+            followerCount=int(public.get("followerCount", 0)),
+            followingCount=int(public.get("followingCount", 0)),
         )
     claims = context.get("authorizer", {}).get("jwt", {}).get("claims", {})
     if claims.get("token_use") != "id" or str(claims.get("email_verified")).lower() != "true" or not claims.get("sub"):
@@ -96,6 +98,8 @@ def handler(event, _context):
     if route in ("GET /account/wallet", "POST /account/wallet/gifts",
                  "POST /account/wallet/unlocks", "PUT /account/wallet/style"):
         return wallet_request(event, claims["sub"], table, ledger, response)
+    if route in ("GET /relationships/{id}", "PUT /relationships/{id}"):
+        return social_request(event, claims["sub"], response)
     key = {"id": claims["sub"]}
     detected = country_code(headers.get("cloudfront-viewer-country"))
 
@@ -112,6 +116,9 @@ def handler(event, _context):
             bio=profile.get("bio", ""),
             photo=profile.get("photo", ""),
             leaves=int(profile.get("leaves", 0)),
+            ignoredUsers=sorted(profile.get("ignoredUsers", ())),
+            blockedUsers=sorted(profile.get("blockedUsers", ())),
+            followingUsers=sorted(profile.get("followingUsers", ())),
         )
 
     if route == "GET /account":

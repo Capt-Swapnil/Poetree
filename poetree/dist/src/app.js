@@ -224,7 +224,7 @@ function render() {
   if (page === "Home" && hasBackend && homeSection === "latest") {
     $("#feed").innerHTML = `<header class="reading-room-header">
       ${row("<h1>Your reading room</h1>", button("write:Poem", icon("Feather", 17) + "Write a poem", "primary"))}
-      <div class="tabs">${button("latestPoems", "Latest poems", "on")}${button("communityDemo", "Community demo")}</div>
+      <div class="tabs">${button("latestPoems", "Latest poems", "on")}${button("followingPoems", "Following")}${button("communityDemo", "Community demo")}</div>
     </header>${setup()}${poetry.feedHTML()}`;
     document.title = "Poetree · Home";
     return;
@@ -514,6 +514,12 @@ function profile(i) {
   );
 }
 function settings() {
+  if (hasBackend && account) return show("Settings",
+    button("edit", "Edit profile", "list") +
+    ["ignoredUsers", "blockedUsers"].map(key =>
+      "<h3>" + (key === "ignoredUsers" ? "Ignored poets" : "Blocked poets") + "</h3>" +
+      ((account[key] || []).map(id => button("publicProfile:" + id, "View poet and manage controls", "list")).join("") || "<p>None</p>")
+    ).join(""));
   show(
     "Settings",
     button("edit", icon("UserRound") + "Edit profile", "list") +
