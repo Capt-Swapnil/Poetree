@@ -36,18 +36,27 @@ export function createChat({
     }
     return true;
   }
-  async function index(rooms = false) {
+  async function index(rooms = false, roomCursor = "") {
     stop();
     if (!eligible()) return;
     show(rooms ? "Chat rooms" : "Messages", "<p>Loading…</p>", "chat");
     const heading = panel.querySelector("#heading");
     try {
-      const data = await request("/chat", { authenticated: true });
+      const data = await request(
+        "/chat" + (roomCursor ? "?" + new URLSearchParams({ roomCursor }) : ""),
+        { authenticated: true },
+      );
       if (!heading.isConnected || !panel.open) return;
       show(
         rooms ? "Chat rooms" : "Messages",
         (rooms
-          ? ""
+          ? "<p>Official rooms and spaces hosted by poets. Everyone with a verified account can join.</p>" +
+            button(
+              "liveMembership",
+              data.membership.active ? "Premium membership" : "About Premium",
+              "outline",
+            ) +
+            (data.membership.active ? button("newPublicRoom", "Create public room", "primary") : "")
           : button("newLiveGroup", "Create group", "primary") +
             (data.groups || [])
               .map((group) =>
@@ -62,8 +71,17 @@ export function createChat({
               )
               .join("")) +
           ((rooms ? data.rooms : data.conversations)
-            .map((row) => button("liveThread:" + row.id, safe(row.name), "list"))
-            .join("") || (rooms ? "" : "<p>Open a poet’s profile to start a conversation.</p>")),
+            .map((row) =>
+              button(
+                "liveThread:" + row.id,
+                safe(row.name) + (rooms ? (row.official ? " · Official" : " · Public") : ""),
+                "list",
+              ),
+            )
+            .join("") || (rooms ? "" : "<p>Open a poet’s profile to start a conversation.</p>")) +
+          (rooms && data.roomCursor
+            ? button("morePublicRooms:" + data.roomCursor, "More public rooms", "outline")
+            : ""),
         "chat",
       );
     } catch (error) {
@@ -84,7 +102,7 @@ export function createChat({
     show(
       "Conversation",
       '<div class="chatinfo">' +
-        button(thread.startsWith("r.") ? "liveRooms" : "liveInbox", "All conversations", "link") +
+        button(/^[rp]\./.test(thread) ? "liveRooms" : "liveInbox", "All conversations", "link") +
         '<span class="chat-peer"></span></div>' +
         '<div id="live-history" aria-live="polite"></div><div class="chat-older"></div>' +
         '<form id="live-message" class="form"><div id="chat-image-preview"></div>' +
@@ -124,7 +142,9 @@ export function createChat({
         ? button("publicProfile:" + data.poet, "Profile and controls", "link")
         : data.group
           ? button("manageGroup:" + data.group, "Group info", "link")
-          : "Official room";
+          : data.room
+            ? button("managePublicRoom:" + data.room, "Room info", "link")
+            : "Official room";
       if (!older) {
         const newest = new Set(data.messages.map((m) => m.id));
         if (list.children.length <= 30)
@@ -270,6 +290,135 @@ export function createChat({
     );
   }
 
+  async function premium() {
+    stop();
+    if (!eligible()) return;
+    show("Poetree Premium", "<p>Loading membership…</p>", "chat");
+    const heading = panel.querySelector("#heading");
+    try {
+      const data = await request("/account/membership", { authenticated: true });
+      if (!heading.isConnected) return;
+      show(
+        "Poetree Premium",
+        '<p class="eyebrow">Your space for shared words</p>' +
+          "<h3>" +
+          (data.active ? "Premium is active" : "Host your own public chat room") +
+          "</h3>" +
+          "<p>Premium members can host up to " +
+          data.roomLimit +
+          " public rooms. All verified poets can join, chat and share images.</p>" +
+          (data.expiresAt
+            ? "<p>" +
+              (data.active ? "Access until " : "Membership ended ") +
+              safe(new Date(data.expiresAt).toLocaleString()) +
+              ".</p>"
+            : "") +
+          "<p>Your open rooms: " +
+          data.roomCount +
+          " of " +
+          data.roomLimit +
+          ".</p>" +
+          (data.active
+            ? button("newPublicRoom", "Create public room", "primary")
+            : "<p>Paid subscriptions are not available yet.</p>") +
+          "<p>Rooms you have created stay open after membership ends. You can close them at any time.</p>" +
+          button("liveRooms", "Browse chat rooms", "outline"),
+        "chat",
+      );
+    } catch (error) {
+      if (heading.isConnected) show("Poetree Premium", "<p>" + safe(error.message) + "</p>");
+    }
+  }
+
+  function createRoom() {
+    stop();
+    if (!eligible()) return;
+    creationId = crypto.randomUUID();
+    show(
+      "Create public room",
+      '<form id="create-public-room" class="form"><label>Room name<input name="name" required maxlength="60" placeholder="A place for shared words"></label><p>This room will appear in Chat rooms. All verified poets can join and share messages and images.</p><p class="chat-error" role="alert" hidden></p><button class="primary" type="submit">Create room</button></form>',
+      "chat",
+    );
+  }
+
+  async function publishRoom(form) {
+    if (groupBusy) return;
+    groupBusy = true;
+    const submit = form.querySelector("button");
+    submit.disabled = true;
+    try {
+      const result = await request("/rooms", {
+        method: "POST",
+        authenticated: true,
+        body: { id: creationId, name: form.elements.name.value.trim() },
+      });
+      if (form.isConnected) await open("p." + result.id);
+    } catch (error) {
+      if (form.isConnected) {
+        const label = form.querySelector(".chat-error");
+        label.hidden = false;
+        label.textContent = error.message;
+      }
+    } finally {
+      groupBusy = false;
+      submit.disabled = false;
+    }
+  }
+
+  async function roomInfo(id) {
+    stop();
+    if (!eligible()) return;
+    show("Public room", "<p>Loading…</p>", "chat");
+    const heading = panel.querySelector("#heading");
+    try {
+      const data = await request("/rooms/" + id, { authenticated: true });
+      if (!heading.isConnected) return;
+      show(
+        data.name,
+        "<p>" +
+          (data.active ? "Public room · Open to verified poets" : "This room is closed") +
+          "</p>" +
+          button("publicProfile:" + data.owner, "Host profile and controls", "outline") +
+          (data.active ? button("liveThread:p." + id, "Return to room", "outline") : "") +
+          (data.active && data.owner === account().id
+            ? "<p>Closing removes this room from the directory and prevents further access to its messages and images. This cannot be undone.</p>" +
+              button("confirmClosePublicRoom:" + id, "Close room…", "outline")
+            : "") +
+          button("liveRooms", "All chat rooms", "link"),
+        "chat",
+      );
+    } catch (error) {
+      if (heading.isConnected) show("Public room", "<p>" + safe(error.message) + "</p>");
+    }
+  }
+
+  function confirmCloseRoom(id) {
+    show(
+      "Close this room?",
+      "<p>The room will disappear from Chat rooms. Its messages and images will become unavailable to everyone.</p>" +
+        button("closePublicRoom:" + id, "Close room", "primary") +
+        button("managePublicRoom:" + id, "Keep room open", "outline"),
+      "chat",
+    );
+  }
+
+  async function closeRoom(id) {
+    if (groupBusy) return;
+    groupBusy = true;
+    try {
+      await request("/rooms/" + id, {
+        method: "PUT",
+        authenticated: true,
+        body: { action: "close" },
+      });
+      await index(true);
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      groupBusy = false;
+    }
+  }
+
   async function create(form) {
     if (groupBusy) return;
     groupBusy = true;
@@ -382,6 +531,7 @@ export function createChat({
   }
 
   return {
+    publishRoom,
     create,
     index,
     dm,
@@ -389,6 +539,12 @@ export function createChat({
     pick,
     open,
     actions: {
+      liveMembership: premium,
+      newPublicRoom: createRoom,
+      managePublicRoom: roomInfo,
+      confirmClosePublicRoom: confirmCloseRoom,
+      closePublicRoom: closeRoom,
+      morePublicRooms: (cursor) => index(true, cursor),
       newLiveGroup: createGroup,
       inviteToGroup: invite,
       inviteLiveGroup: (id, poet) => updateGroup(id, "invite", poet),

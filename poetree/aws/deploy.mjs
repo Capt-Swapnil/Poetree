@@ -172,7 +172,7 @@ const resources = {
     Timeout: 60,
     Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), NOTIFICATIONS_TABLE:ref("Notifications"), ORIGIN_KEY: ref("OriginKey") } },
     Code: { ZipFile: "import zlib, base64\nexec(compile(zlib.decompress(base64.b64decode('" +
-      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "account.py"].map(path =>
+      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "account.py"].map(path =>
         readFileSync(new URL(path, import.meta.url), "utf8")).join("\n"))).toString("base64") +
       "')), 'poetree.py', 'exec'))\n" },
   }),
@@ -222,6 +222,10 @@ const resources = {
   InvokeGroups: resource("AWS::Lambda::Permission", {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
     SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/groups*"),
+  }),
+  InvokeRooms: resource("AWS::Lambda::Permission", {
+    FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
+    SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/rooms*"),
   }),
   InvokeCompetitions: resource("AWS::Lambda::Permission", {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
@@ -280,6 +284,8 @@ for (const [name, path] of Object.entries({
   ReadWallet: "GET /account/wallet", SendGift: "POST /account/wallet/gifts",
   ReadRelationship: "GET /relationships/{id}", WriteRelationship: "PUT /relationships/{id}",
   ChatIndex: "GET /chat", ReadChat: "GET /chat/{thread}", SendChat: "POST /chat/{thread}",
+  ReadMembership: "GET /account/membership", CreateRoom: "POST /rooms",
+  ReadRoom: "GET /rooms/{id}", UpdateRoom: "PUT /rooms/{id}",
   CreateGroup: "POST /groups", ReadGroup: "GET /groups/{id}", UpdateGroup: "PUT /groups/{id}",
   HostCompetition: "POST /competitions", EnterCompetition: "POST /competitions/{id}/entries",
   ReadNotifications:"GET /notifications", MarkNotificationRead:"POST /notifications/read",

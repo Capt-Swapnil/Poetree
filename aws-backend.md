@@ -30,7 +30,7 @@ The private website preview uses the `poetree-accounts` stack in `us-east-1` for
 
 - Derive the acting account from the verified session. Keep privileged credentials off the website and mobile clients.
 - Ignore filters a writer's messages, comments, posts and notifications for one reader. Block also prevents new contact and follows in either direction. Recheck these rules when a connection is already open.
-- Keep official public rooms open to eligible members. Verify active Plus membership on the server before creating a user-owned public room.
+- Keep official public rooms open to eligible members. Creating a member-hosted public room checks active Premium membership and the three-room limit in one DynamoDB transaction. Expiry stops new room creation; existing rooms remain open until the owner closes them. The account expiry and operator audit record use the existing account and ledger tables. Paid checkout is deferred.
 - Provide reporting, review and age-appropriate contact and image restrictions before enabling real conversations. Define which ages and countries can use each feature before launch.
 - Decide what country verification must establish before choosing a method. Store a declared country separately from any verification result.
 

@@ -12,6 +12,7 @@ Run the following from `poetree/` with Python 3 and Node.js 22 or newer installe
 
 - `python -m http.server 4173 --bind 127.0.0.1 --directory dist` serves http://127.0.0.1:4173.
 - `node --test` discovers the tests under `tests/`.
+- `python -m unittest discover -s tests -p 'test_*.py'` runs the backend Premium permission tests without AWS access.
 - `npx --yes @biomejs/biome@2.6.12 format --write dist/src tests` installs and runs the formatter.
 - `npx --yes @biomejs/biome@2.6.12 lint dist/src tests` installs and runs the linter.
 
@@ -29,7 +30,7 @@ Follow `poetree/biome.json` for JavaScript and CSS. Use descriptive names, consi
 
 ## Testing Guidelines
 
-Use Node's built-in test runner and name test files `*.test.mjs`. Verify layout changes in a desktop browser and at narrow mobile widths.
+Use Node's built-in test runner and name test files `*.test.mjs`. Backend unit tests use Python's standard-library unittest runner and names matching `test_*.py`. Verify layout changes in a desktop browser and at narrow mobile widths.
 
 ## Commit & Pull Request Guidelines
 

@@ -14,6 +14,13 @@ def chat_request(event, member, reply):
         return reply(409, error="Verify your country to chat.")
     hidden = set(profile.get("ignoredUsers", ())) | set(profile.get("blockedUsers", ()))
     if route == "GET /chat":
+        options = {"KeyConditionExpression": Key("thread").eq("PUBLICROOMS"), "ConsistentRead": True, "Limit": 25}
+        cursor = (event.get("queryStringParameters") or {}).get("roomCursor")
+        if cursor:
+            if not POEM_ID.fullmatch(cursor):
+                return reply(400, error="Invalid room cursor.")
+            options["ExclusiveStartKey"] = {"thread": "PUBLICROOMS", "entry": cursor}
+        public = messages.query(**options)
         rows = messages.query(KeyConditionExpression=Key("thread").eq("U#" + member),
                               ConsistentRead=True, Limit=100)["Items"]
         groups = []
@@ -26,7 +33,9 @@ def chat_request(event, member, reply):
             joined = member in group.get("members", ())
             if joined or (member in group.get("invited", ()) and not contact_blocked(member, group["owner"]) and group["owner"] not in hidden):
                 groups.append({"id": row["groupId"], "name": group["name"], "joined": joined, "owner": group["owner"]})
-        return reply(200, groups=groups, rooms=[{"id": "r." + key, "name": name} for key, name in OFFICIAL_ROOMS],
+        return reply(200, groups=groups, membership=membership(profile), roomCursor=(public.get("LastEvaluatedKey") or {}).get("entry"),
+                     rooms=[{"id": "r." + key, "name": name, "official": True} for key, name in OFFICIAL_ROOMS] +
+                           [{"id": "p." + row["entry"], "name": row["name"], "owner": row["owner"]} for row in public["Items"]],
                      conversations=[{"id": row["conversation"], "name": row["name"], "poet": row["poet"]}
                                     for row in rows if row.get("poet") and row["poet"] not in hidden and not contact_blocked(member, row["poet"])])
 
@@ -34,8 +43,14 @@ def chat_request(event, member, reply):
     parts = thread.split(".")
     other = None
     group = None
+    room = None
     if len(parts) == 2 and parts[0] == "r" and parts[1] in dict(OFFICIAL_ROOMS):
         title = dict(OFFICIAL_ROOMS)[parts[1]]
+    elif len(parts) == 2 and parts[0] == "p" and POEM_ID.fullmatch(parts[1]):
+        room = public_room(parts[1])
+        if not room or not room.get("active"):
+            return reply(403, error="Room unavailable.")
+        title = room["name"]
     elif len(parts) == 3 and parts[0] == "d" and member in parts[1:] and parts[1] < parts[2]:
         if not all(re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value) for value in parts[1:]):
             return reply(404, error="Conversation unavailable.")
@@ -85,7 +100,7 @@ def chat_request(event, member, reply):
         rows = [{"id": row["id"], "authorId": row["authorId"], "authorName": row["authorName"],
                  "body": row["body"], "image": row.get("image"), "createdAt": row["createdAt"]}
                 for row in result["Items"] if allowed(row["authorId"])]
-        return reply(200, title=title, poet=other, group=parts[1] if group else None, messages=list(reversed(rows)),
+        return reply(200, title=title, poet=other, group=parts[1] if group else None, room=parts[1] if room else None, messages=list(reversed(rows)),
                      cursor=(result.get("LastEvaluatedKey") or {}).get("entry"))
 
     try:
@@ -147,6 +162,9 @@ def chat_request(event, member, reply):
     if group:
         actions.append({"ConditionCheck": {"TableName": messages.name, "Key": typed(key("META")),
             "ConditionExpression": "contains(members, :member)", "ExpressionAttributeValues": typed({":member": member})}})
+    if room:
+        actions.append({"ConditionCheck": {"TableName": messages.name, "Key": typed(key("META")),
+            "ConditionExpression": "active = :yes", "ExpressionAttributeValues": typed({":yes": True})}})
     if image:
         actions.append({"Update": {"TableName": messages.name, "Key": typed(key("A#" + image)),
             "UpdateExpression": "SET published = :yes", "ExpressionAttributeValues": typed({":yes": True})}})

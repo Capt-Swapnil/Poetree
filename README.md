@@ -8,4 +8,4 @@ Poetree is a literary community for sharing poems, stories and conversations.
 - [Local setup and deployment](poetree/README.md)
 - [AWS backend](aws-backend.md)
 
-Signup, profiles, publishing, likes, public comments, Leaves, competitions, XP levels, the most-liked poems leaderboard, private messaging, invited groups, official chat rooms and notifications use AWS. Chat images are stored in a private S3 bucket. The Community demo contains sample social posts.
+Signup, profiles, publishing, likes, public comments, Leaves, competitions, XP levels, the most-liked poems leaderboard, private messaging, invited groups, official chat rooms and notifications use AWS. Premium membership checks and member-hosted public rooms also use AWS; payment collection is deferred. Chat images are stored in a private S3 bucket. The Community demo contains sample social posts.

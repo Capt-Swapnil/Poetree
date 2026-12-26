@@ -790,7 +790,11 @@ function run(act) {
             : button("country", "Verify country", "list")) +
           button("edit", icon("Pencil") + "Edit profile", "list") +
           button("wallet", leaves() + " Leaves", "list") +
-          button("plus", icon("Crown") + "Poetree Plus", "list gold") +
+          button(
+            hasBackend ? "liveMembership" : "plus",
+            icon("Crown") + "Poetree Premium",
+            "list gold",
+          ) +
           button("nav:Settings", icon("Settings") + "Settings", "list") +
           button("logout", icon("LogOut") + "Log out", "list"),
       );
@@ -976,6 +980,7 @@ function run(act) {
           button("nav:Competitions", "Competitions", "outline"),
       );
     case "plus":
+      if (hasBackend) return liveChat.actions.liveMembership();
       return show(
         "Poetree Plus",
         "<p>Members can create public chat rooms, personalize their profiles and read without ads. Joining official rooms is free.</p><small>Subscriptions are unavailable in this design preview.</small>",
@@ -1138,6 +1143,8 @@ document.addEventListener("submit", (e) => {
       return liveChat.send(f);
     case "create-live-group":
       return liveChat.create(f);
+    case "create-public-room":
+      return liveChat.publishRoom(f);
     case "host-live-competition":
       return liveCompetitions.host(f);
     case "enter-live-competition":

@@ -2,7 +2,7 @@
 
 Rooted in words, connected by stories.
 
-Run `python -m http.server 4173 --bind 127.0.0.1 --directory dist` here and open http://127.0.0.1:4173. Run `node --test` for the state tests.
+Run `python -m http.server 4173 --bind 127.0.0.1 --directory dist` here and open http://127.0.0.1:4173. Run `node --test` for the state tests and `python -m unittest discover -s tests -p 'test_*.py'` for the backend Premium permission tests. The local tests need no AWS credentials.
 
 Choose Log in or Create account to enter the AWS-backed account flow. Cognito handles email confirmation and password recovery. Poetree checks the selected country against the country CloudFront associates with the connection, then offers optional profile setup. A skipped profile uses the default picture and an empty bio. This check verifies the connection’s apparent country. Travel and VPNs can affect it.
 
@@ -29,6 +29,12 @@ For an existing environment, run `node aws/backfill-ranking.mjs` after deploymen
 The bell opens the AWS notification inbox for new likes, comments, followers, private and group messages, group invitations, and competition results. Competition results go to all entrants. Notification links open the relevant feature. Read state is private and persists in the inbox. The app checks for recent unread activity every 30 seconds while signed in and visible. Ignore and block filters apply when fetching notifications. New events begin after the stream mappings are enabled. Repeated stream delivery preserves the notification’s existing read state.
 
 Notifications use a DynamoDB table and stream mappings on engagement, social preferences and messages. The existing Lambda processes stream events. Large competition audiences are processed through chained, durable jobs of 20 entrants each.
+
+Premium members can create up to three open public chat rooms from Chat rooms. Membership status is read from the account table, and the creation transaction checks its server-side expiry and the room limit together. Everyone with a verified Poetree account can read, send and share images in an open public room. Ignore and block hide the affected poet's messages and images for the reader. Rooms remain open when the host's membership expires. Only the owner can close a room; closing removes its directory entry and prevents access to its messages and images. A closed room cannot be reopened. Repeated create and close requests preserve the room count.
+
+Payments are deferred. There is no checkout, recurring charge, automatic renewal or client-side activation. Membership is managed by a trusted AWS operator with the AWS CLI credentials on their own machine. From this directory, run `node aws/set-premium.mjs <Cognito-sub> <ISO-expiry>` to grant access until an explicit future timestamp such as `2027-02-01T00:00:00Z`, or `node aws/set-premium.mjs <Cognito-sub> revoke` to end it. The command requires a verified profile, updates the account and records the operator ARN and expiry in the existing ledger in one transaction. Browser profile updates cannot set membership. Use this operator command only for intentional manual grants and test accounts until billing is connected.
+
+Premium room access reuses the existing Lambda, API Gateway, DynamoDB account/message tables and private image bucket; it introduces no additional AWS service. The public room directory is paginated in batches of 25 member rooms, alongside the six official rooms.
 
 To deploy the AWS stack, run `node aws/deploy.mjs` with an authenticated AWS CLI and wait for CloudFormation to finish. Run `node aws/deploy.mjs --outputs` to regenerate the frontend configuration. The defaults target the private Poetree preview and port 4173 for local development. Use `POETREE_SITE`, `POETREE_STACK`, and `AWS_REGION` to configure another environment. The frontend configuration contains public endpoint addresses and the public Cognito client ID.
 

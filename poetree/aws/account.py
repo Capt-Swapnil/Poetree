@@ -110,6 +110,8 @@ def handler(event, _context):
         return wallet_request(event, claims["sub"], table, ledger, response)
     if route in ("GET /relationships/{id}", "PUT /relationships/{id}"):
         return social_request(event, claims["sub"], response)
+    if route in ("GET /account/membership", "POST /rooms", "GET /rooms/{id}", "PUT /rooms/{id}"):
+        return premium_request(event, claims["sub"], response)
     if route.startswith(("GET /chat", "POST /chat")):
         return chat_request(event, claims["sub"], response)
     if route in ("POST /groups", "GET /groups/{id}", "PUT /groups/{id}"):
