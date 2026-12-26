@@ -17,6 +17,8 @@ poems = database.Table(os.environ["POEM_TABLE"])
 engagement = database.Table(os.environ["ENGAGEMENT_TABLE"])
 ledger = database.Table(os.environ["LEAVES_LEDGER"])
 transaction_client = boto3.client("dynamodb")
+messages = database.Table(os.environ["CHAT_TABLE"])
+image_store = boto3.client("s3")
 
 
 def response(status, **payload):
@@ -100,6 +102,8 @@ def handler(event, _context):
         return wallet_request(event, claims["sub"], table, ledger, response)
     if route in ("GET /relationships/{id}", "PUT /relationships/{id}"):
         return social_request(event, claims["sub"], response)
+    if route.startswith(("GET /chat", "POST /chat")):
+        return chat_request(event, claims["sub"], response)
     key = {"id": claims["sub"]}
     detected = country_code(headers.get("cloudfront-viewer-country"))
 

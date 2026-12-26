@@ -11,6 +11,7 @@ import {
 } from "./auth.js";
 import { createPoetry } from "./poetry.js";
 import { createWallet } from "./wallet.js";
+import { createChat } from "./chat.js";
 import {
   people,
   me,
@@ -145,7 +146,7 @@ const roomIcon = (i) => `<span class="room r${i}">${icon(rooms[i][1], 21)}</span
 const roomRow = (i) =>
   button(
     "room:" + i,
-    roomIcon(i) + `<b>${rooms[i][0]}</b><small><i class="live"></i>${rooms[i][2]}</small>`,
+    roomIcon(i) + `<b>${rooms[i][0]}</b><small>${hasBackend ? "Official" : '<i class="live"></i>' + rooms[i][2]}</small>`,
     "roomrow",
   );
 function right() {
@@ -514,12 +515,22 @@ function profile(i) {
   );
 }
 function settings() {
-  if (hasBackend && account) return show("Settings",
-    button("edit", "Edit profile", "list") +
-    ["ignoredUsers", "blockedUsers"].map(key =>
-      "<h3>" + (key === "ignoredUsers" ? "Ignored poets" : "Blocked poets") + "</h3>" +
-      ((account[key] || []).map(id => button("publicProfile:" + id, "View poet and manage controls", "list")).join("") || "<p>None</p>")
-    ).join(""));
+  if (hasBackend && account)
+    return show(
+      "Settings",
+      button("edit", "Edit profile", "list") +
+        ["ignoredUsers", "blockedUsers"]
+          .map(
+            (key) =>
+              "<h3>" +
+              (key === "ignoredUsers" ? "Ignored poets" : "Blocked poets") +
+              "</h3>" +
+              ((account[key] || [])
+                .map((id) => button("publicProfile:" + id, "View poet and manage controls", "list"))
+                .join("") || "<p>None</p>"),
+          )
+          .join(""),
+    );
   show(
     "Settings",
     button("edit", icon("UserRound") + "Edit profile", "list") +
@@ -677,6 +688,8 @@ function thread(k) {
 }
 function navigate(where, refreshLive = true) {
   panel.close();
+  if (hasBackend && where === "Messages") return liveChat.index();
+  if (hasBackend && where === "Chat rooms") return liveChat.index(true);
   if (where === "My profile") return profile(me);
   if (where === "Settings") return settings();
   if (where === "Chat rooms")
@@ -722,6 +735,7 @@ function run(act) {
     p = item(i);
   if (Object.hasOwn(poetry.actions, a)) return poetry.actions[a](v, extra.join(":"));
   if (Object.hasOwn(wallet.actions, a)) return wallet.actions[a](v, extra.join(":"));
+  if (Object.hasOwn(liveChat.actions, a)) return liveChat.actions[a](v);
   switch (a) {
     case "latestPoems":
       homeSection = "latest";
@@ -957,6 +971,10 @@ function run(act) {
         "<p>Members can create public chat rooms, personalize their profiles and read without ads. Joining official rooms is free.</p><small>Subscriptions are unavailable in this design preview.</small>",
       );
     case "room":
+      if (hasBackend)
+        return liveChat.open(
+          "r." + ["cafe", "midnight", "writers", "open-mic", "global", "books"][i],
+        );
       return thread("r" + i);
     case "dm":
       return thread("d" + i);
@@ -1106,11 +1124,14 @@ document.addEventListener("submit", (e) => {
       return poetry.postComment(f.dataset.id);
     case "send-leaves":
       return wallet.send(f);
+    case "live-message":
+      return liveChat.send(f);
   }
   panel.close();
   update();
 });
 panel.addEventListener("change", async (e) => {
+  if (e.target.id === "chat-image-file") return liveChat.pick(e.target.files?.[0]);
   if (e.target.matches("#publish select")) return updateFields();
   const file = e.target.files?.[0];
   if (!file) return;
@@ -1177,6 +1198,17 @@ const wallet = createWallet({
       render();
     }
   },
+});
+const liveChat = createChat({
+  request,
+  button,
+  safe,
+  show,
+  toast,
+  panel,
+  account: () => account,
+  accountMenu: () => run("account"),
+  verifyCountry: countryCheck,
 });
 panel.addEventListener("input", (event) => {
   if (event.target.form?.id === "poem-studio") poetry.capture();

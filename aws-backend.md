@@ -9,7 +9,8 @@ The private website preview uses the `poetree-accounts` stack in `us-east-1` for
 | Amazon Cognito Lite | Email signup, confirmation codes, login and password recovery via hosted authentication |
 | Amazon CloudFront | Provides the connection’s country code to the account API. Requests bypass caching. |
 | Amazon API Gateway HTTP API | Checks Cognito tokens and applies request throttling |
-| AWS Lambda | Verifies countries, handles profiles and publishes or reads poems |
+| AWS Lambda | Handles profiles, poems, account controls, messages and image access |
+| Amazon S3 | Private chat images with authenticated, short-lived download links |
 | Amazon DynamoDB on demand | Stores accounts, poems, engagement and the wallet ledger. Secondary indexes serve the Latest poems feed and each poet’s publications. |
 | Amazon CloudWatch Logs | Stores Lambda logs for seven days |
 | AWS CloudFormation and IAM | Deploy the stack and limit what the account function can access |
@@ -20,7 +21,7 @@ The private website preview uses the `poetree-accounts` stack in `us-east-1` for
 | --- | --- | --- |
 | Accounts | Use the deployed Cognito and DynamoDB account stack. The verified country appears on profile info. | A new member can skip both photo and bio. No interest survey appears. |
 | Publishing | Store public poems in DynamoDB. The secondary index returns newest poems first with a pagination cursor. | An author can publish after account verification. A second browser can read it and see the author’s profile country. |
-| Conversations | Use [API Gateway WebSocket APIs](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-websocket-api-overview.html) with Lambda for authorized delivery. Persist messages before delivery and recover missed messages after reconnecting. | A group invitation requires acceptance. Messages always identify the sender. Opening a conversation sends no read receipt. |
+| Conversations | The HTTP API stores private and room messages in DynamoDB. An open, visible chat refreshes every five seconds. Private access checks membership and block state on each request. | Both participants see stored messages after reconnecting. No read receipt is created. |
 | Images | Store profile pictures and message attachments separately in private [Amazon S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) storage. Authorize each request before issuing a short-lived upload or download URL. Validate type and size, strip metadata and review uploads before sharing. | A nonmember cannot retrieve a private conversation attachment by supplying its file ID. |
 | Leaves | Transactions handle comment rewards, gifts and profile unlocks. Gifts debit and credit both balances together. Unlocks check the catalog price and save the entitlement. Wallet receipts make requests safe to retry. | A duplicate gift or unlock charges once. Concurrent gifts cannot spend more than the sender’s balance. |
 

@@ -12,7 +12,9 @@ Signed-in members can like or unlike published poems and leave public comments. 
 
 Send Leaves from another poet’s profile or poem. The live wallet lists recent gifts and unlocks. It offers Parchment (50 Leaves) and Midnight Forest (150 Leaves) banners, plus the Bookshelf and Creative Wall layouts (500 Leaves each). Unlocking applies the item. Members can switch between owned styles and the defaults for free.
 
-The Community demo uses browser-local storage for the sample feed, chat and competitions. Poem bookmarks are also stored in the browser.
+Private messages and official rooms use AWS. Open a poet’s profile and choose Message, or open Chat rooms from navigation. An open conversation checks for messages every five seconds while the tab is visible. There are no read receipts. Images are resized to JPEG in the browser, uploaded through the authenticated API and stored in private S3 storage. Image access requires conversation authorization and produces a link valid for 60 seconds. Ignore hides a poet’s contributions and inbox entry. Block prevents both accounts from reading or sending within their private conversation.
+
+The Community demo uses browser-local storage for sample posts and competitions. Poem bookmarks are also stored in the browser.
 
 To deploy the AWS stack, run `node aws/deploy.mjs` with an authenticated AWS CLI and wait for CloudFormation to finish. Run `node aws/deploy.mjs --outputs` to regenerate the frontend configuration. The defaults target the private Poetree preview and port 4173 for local development. Use `POETREE_SITE`, `POETREE_STACK`, and `AWS_REGION` to configure another environment. The frontend configuration contains public endpoint addresses and the public Cognito client ID.
 

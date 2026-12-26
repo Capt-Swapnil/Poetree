@@ -1,0 +1,149 @@
+"""Authenticated conversations, official rooms and private image attachments."""
+import uuid
+
+OFFICIAL_ROOMS = [
+    ("cafe", "Poetree Café"), ("midnight", "Midnight Ink"), ("writers", "Writers’ Circle"),
+    ("open-mic", "The Open Mic"), ("global", "Global Lounge"), ("books", "Book Club"),
+]
+
+
+def chat_request(event, member, reply):
+    route = event["requestContext"]["routeKey"]
+    profile = table.get_item(Key={"id": member}, ConsistentRead=True).get("Item", {})
+    if not profile.get("verifiedAt"):
+        return reply(409, error="Verify your country to chat.")
+    hidden = set(profile.get("ignoredUsers", ())) | set(profile.get("blockedUsers", ()))
+    if route == "GET /chat":
+        rows = messages.query(KeyConditionExpression=Key("thread").eq("U#" + member),
+                              ConsistentRead=True, Limit=100)["Items"]
+        return reply(200, rooms=[{"id": "r." + key, "name": name} for key, name in OFFICIAL_ROOMS],
+                     conversations=[{"id": row["conversation"], "name": row["name"], "poet": row["poet"]}
+                                    for row in rows if row["poet"] not in hidden and not contact_blocked(member, row["poet"])])
+
+    thread = (event.get("pathParameters") or {}).get("thread", "")
+    parts = thread.split(".")
+    other = None
+    if len(parts) == 2 and parts[0] == "r" and parts[1] in dict(OFFICIAL_ROOMS):
+        title = dict(OFFICIAL_ROOMS)[parts[1]]
+    elif len(parts) == 3 and parts[0] == "d" and member in parts[1:] and parts[1] < parts[2]:
+        if not all(re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value) for value in parts[1:]):
+            return reply(404, error="Conversation unavailable.")
+        other = parts[2] if member == parts[1] else parts[1]
+        recipient = table.get_item(Key={"id": other}, ConsistentRead=True).get("Item", {})
+        if not recipient.get("verifiedAt") or contact_blocked(member, other):
+            return reply(403, error="Conversation unavailable.")
+        title = recipient.get("name") or "Poetree member"
+    else:
+        return reply(403, error="Conversation unavailable.")
+
+    def key(entry):
+        return {"thread": thread, "entry": entry}
+
+    def allowed(author):
+        return author == member or (author not in hidden and not contact_blocked(member, author))
+
+    def image_item(image_id):
+        if not isinstance(image_id, str) or not POEM_ID.fullmatch(image_id):
+            return None
+        return messages.get_item(Key=key("A#" + image_id), ConsistentRead=True).get("Item")
+
+    if route == "GET /chat/{thread}/images/{id}":
+        item = image_item((event.get("pathParameters") or {}).get("id"))
+        if not item or not item.get("published") or not allowed(item["authorId"]):
+            return reply(404, error="Image unavailable.")
+        url = image_store.generate_presigned_url("get_object",
+            Params={"Bucket": os.environ["CHAT_BUCKET"], "Key": item["object"],
+                    "ResponseContentType": "image/jpeg", "ResponseContentDisposition": "inline"},
+            ExpiresIn=60)
+        return reply(200, url=url)
+
+    if route == "GET /chat/{thread}":
+        options = {"KeyConditionExpression": Key("thread").eq(thread) & Key("entry").begins_with("M#"),
+                   "ConsistentRead": True, "ScanIndexForward": False, "Limit": 30}
+        cursor = (event.get("queryStringParameters") or {}).get("cursor")
+        if cursor:
+            if not re.fullmatch(r"M#\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z#[a-f0-9-]{36}", cursor):
+                return reply(400, error="Invalid message cursor.")
+            options["ExclusiveStartKey"] = key(cursor)
+        result = messages.query(**options)
+        rows = [{"id": row["id"], "authorId": row["authorId"], "authorName": row["authorName"],
+                 "body": row["body"], "image": row.get("image"), "createdAt": row["createdAt"]}
+                for row in result["Items"] if allowed(row["authorId"])]
+        return reply(200, title=title, poet=other, messages=list(reversed(rows)),
+                     cursor=(result.get("LastEvaluatedKey") or {}).get("entry"))
+
+    try:
+        raw = event.get("body") or ""
+        if len(raw) > 700000:
+            raise ValueError()
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError()
+    except (ValueError, TypeError):
+        return reply(400, error="Invalid chat request.")
+
+    if route == "POST /chat/{thread}/images":
+        photo = data.get("photo")
+        if not isinstance(photo, str) or not photo.startswith("data:image/jpeg;base64,"):
+            return reply(400, error="Choose a JPEG image.")
+        try:
+            content = base64.b64decode(photo.split(",", 1)[1], validate=True)
+        except (ValueError, binascii.Error):
+            return reply(400, error="Invalid image.")
+        if len(content) > 450000 or not content.startswith(b"\xff\xd8\xff") or not content.endswith(b"\xff\xd9"):
+            return reply(400, error="Choose a smaller JPEG image.")
+        image_id = str(uuid.uuid4())
+        object_key = "chat/" + image_id + ".jpg"
+        image_store.put_object(Bucket=os.environ["CHAT_BUCKET"], Key=object_key, Body=content,
+                               ContentType="image/jpeg", ServerSideEncryption="AES256")
+        messages.put_item(Item={**key("A#" + image_id), "authorId": member, "object": object_key})
+        return reply(201, image=image_id)
+
+    message_id, body, image = data.get("id"), data.get("body", ""), data.get("image")
+    stamp = data.get("createdAt")
+    if not isinstance(message_id, str) or not POEM_ID.fullmatch(message_id) or not isinstance(body, str) or len(body) > 2000:
+        return reply(400, error="Enter a message up to 2,000 characters.")
+    if not isinstance(stamp, str) or not DATE.fullmatch(stamp):
+        return reply(400, error="Invalid message timestamp.")
+    if abs((datetime.now(timezone.utc) - datetime.fromisoformat(stamp.replace("Z", "+00:00"))).total_seconds()) > 86400:
+        return reply(400, error="This message draft has expired.")
+    attachment = image_item(image) if image else None
+    if image and (not attachment or attachment["authorId"] != member):
+        return reply(400, error="Attach your own image.")
+    if not body.strip() and not image:
+        return reply(400, error="Write a message or attach an image.")
+    receipt_key = key("R#" + member + "#" + message_id)
+    receipt = messages.get_item(Key=receipt_key, ConsistentRead=True).get("Item")
+    if receipt:
+        if receipt["body"] != body.strip() or receipt.get("image") != image:
+            return reply(409, error="This message request was already used.")
+        return reply(200, sent=True)
+    serializer = TypeSerializer()
+    typed = lambda values: {k: serializer.serialize(v) for k, v in values.items()}
+    message = {**key("M#" + stamp + "#" + message_id), "id": message_id, "body": body.strip(),
+               "createdAt": stamp, "authorId": member, "authorName": profile.get("name") or "Poetree member"}
+    receipt = {**receipt_key, "body": body.strip()}
+    if image:
+        message["image"] = receipt["image"] = image
+    actions = [{"Put": {"TableName": messages.name, "Item": typed(item),
+                       "ConditionExpression": "attribute_not_exists(#entry)",
+                       "ExpressionAttributeNames": {"#entry": "entry"}}} for item in (message, receipt)]
+    if image:
+        actions.append({"Update": {"TableName": messages.name, "Key": typed(key("A#" + image)),
+            "UpdateExpression": "SET published = :yes", "ExpressionAttributeValues": typed({":yes": True})}})
+    if other:
+        for owner, poet, name in [(member, other, title), (other, member, profile.get("name") or "Poetree member")]:
+            actions.append({"Put": {"TableName": messages.name, "Item": typed({
+                "thread": "U#" + owner, "entry": "D#" + poet, "conversation": thread, "poet": poet, "name": name,
+            })}})
+        pair_key, _, _ = social_pair(member, other)
+        actions.append({"ConditionCheck": {"TableName": ledger.name, "Key": typed(pair_key),
+            "ConditionExpression": "(attribute_not_exists(block0) OR block0 = :no) AND (attribute_not_exists(block1) OR block1 = :no)",
+            "ExpressionAttributeValues": typed({":no": False})}})
+    try:
+        transaction_client.transact_write_items(TransactItems=actions)
+    except ClientError as error:
+        if error.response["Error"]["Code"] != "TransactionCanceledException":
+            raise
+        return reply(409, error="The message couldn’t be sent. Try again.")
+    return reply(201, sent=True)

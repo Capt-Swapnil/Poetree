@@ -1919,3 +1919,42 @@ dialog #toast {
     height: 84px;
   }
 }
+.live-chat #live-history {
+  max-height: 390px;
+  overflow-y: auto;
+  margin: 16px 0;
+}
+.live-bubble {
+  padding: 11px 13px;
+  margin: 8px 0;
+  background: #f3f5ef;
+  border-radius: 10px;
+}
+.live-bubble.own {
+  background: #e3edde;
+  margin-inline-start: 24px;
+}
+.live-bubble p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 4px 0 0;
+}
+.live-bubble img,
+#chat-image-preview img {
+  max-height: 260px;
+  max-width: 100%;
+  border-radius: 9px;
+}
+.live-chat input[type="file"] {
+  font-size: 0.85rem;
+  padding: 8px 0;
+}
+.live-chat .primary {
+  justify-self: end;
+}
+.chat-older {
+  margin-bottom: 12px;
+}
+.chat-error {
+  color: #933c32;
+}
