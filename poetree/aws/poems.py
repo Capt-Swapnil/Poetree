@@ -79,17 +79,26 @@ def poem_request(event, accounts, poems, reply, claims=None):
         if route.startswith("GET "):
             item = poems.get_item(Key={"id": poem_id}, ConsistentRead=True).get("Item")
             return reply(200, poem=poem_fields(item, full=True)) if item else reply(404, error="Poem unavailable.")
-        try:
-            poems.delete_item(
-                Key={"id": poem_id},
-                ConditionExpression="authorId = :owner",
-                ExpressionAttributeValues={":owner": claims["sub"]},
-            )
-        except ClientError as error:
-            if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
-                raise
-            return reply(404, error="Poem unavailable.")
-        return reply(200, deleted=True)
+        serializer = TypeSerializer()
+        typed = lambda fields: {k: serializer.serialize(v) for k,v in fields.items()}
+        for attempt in range(4):
+            previous = poems.get_item(Key={"id":poem_id},ConsistentRead=True).get("Item")
+            if not previous or previous["authorId"] != claims["sub"]:
+                return reply(404,error="Poem unavailable.")
+            count = int(previous.get("likeCount",0))
+            actions = [{"Delete":{"TableName":poems.name,"Key":typed({"id":poem_id}),
+                "ConditionExpression":"authorId = :owner AND (attribute_not_exists(likeCount) OR likeCount = :count)",
+                "ExpressionAttributeValues":typed({":owner":claims["sub"],":count":count})}}]
+            if count:
+                actions.append({"Delete":{"TableName":messages.name,"Key":typed(ranking_key(poem_id,count))}})
+            try:
+                transaction_client.transact_write_items(TransactItems=actions)
+                return reply(200,deleted=True)
+            except ClientError as error:
+                if error.response["Error"]["Code"] != "TransactionCanceledException":
+                    raise
+                sleep(.025 * (2**attempt))
+        return reply(409,error="This poem changed. Try again.")
 
     profile = accounts.get_item(Key={"id": claims["sub"]}, ConsistentRead=True).get("Item", {})
     if not profile.get("verifiedAt"):
@@ -119,10 +128,19 @@ def poem_request(event, accounts, poems, reply, claims=None):
         "authorId": claims["sub"], "authorName": profile.get("name") or "Poetree member",
         "title": title, "body": body, "language": language, "excerpt": excerpt,
     }
+    serializer = TypeSerializer()
+    typed = lambda fields: {k:serializer.serialize(v) for k,v in fields.items()}
     try:
-        poems.put_item(Item=item, ConditionExpression="attribute_not_exists(id)")
+        transaction_client.transact_write_items(TransactItems=[
+            {"Put":{"TableName":poems.name,"Item":typed(item),"ConditionExpression":"attribute_not_exists(id)"}},
+            {"Put":{"TableName":engagement.name,"Item":typed({"poemId":poem_id,"entry":"PUBLISH#"+claims["sub"]}),
+                    "ConditionExpression":"attribute_not_exists(#e)","ExpressionAttributeNames":{"#e":"entry"}}},
+            {"Update":{"TableName":accounts.name,"Key":typed({"id":claims["sub"]}),
+                       "UpdateExpression":"ADD xp :xp","ConditionExpression":"attribute_exists(verifiedAt)",
+                       "ExpressionAttributeValues":typed({":xp":15})}},
+        ])
     except ClientError as error:
-        if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
+        if error.response["Error"]["Code"] != "TransactionCanceledException":
             raise
         existing = poems.get_item(Key={"id": poem_id}, ConsistentRead=True).get("Item") or {}
         if not all(existing.get(key) == item[key] for key in ("authorId", "title", "body", "language")):

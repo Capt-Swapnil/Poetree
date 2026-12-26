@@ -54,6 +54,8 @@ def handler(event, _context):
         return response(403, error="Use the Poetree account endpoint.")
     context = event["requestContext"]
     route = context["routeKey"]
+    if route == "GET /leaderboard":
+        return leaderboard(event, response)
     if route in ("GET /poems", "GET /poems/{id}"):
         return poem_request(event, table, poems, response)
     if route == "GET /poems/{id}/comments":
@@ -89,6 +91,7 @@ def handler(event, _context):
             poems=[{key: poem[key] for key in ("id", "title", "language")} for poem in publications]
                   if publications is not None else None,
             **profile_style(public),
+            **progression(public),
             followerCount=int(public.get("followerCount", 0)),
             followingCount=int(public.get("followingCount", 0)),
         )
@@ -126,6 +129,7 @@ def handler(event, _context):
             bio=profile.get("bio", ""),
             photo=profile.get("photo", ""),
             leaves=int(profile.get("leaves", 0)),
+            **progression(profile),
             ignoredUsers=sorted(profile.get("ignoredUsers", ())),
             blockedUsers=sorted(profile.get("blockedUsers", ())),
             followingUsers=sorted(profile.get("followingUsers", ())),

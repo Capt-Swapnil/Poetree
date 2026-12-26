@@ -160,7 +160,7 @@ const resources = {
     Timeout: 6,
     Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), ORIGIN_KEY: ref("OriginKey") } },
     Code: { ZipFile: "import zlib, base64\nexec(compile(zlib.decompress(base64.b64decode('" +
-      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "account.py"].map(path =>
+      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "account.py"].map(path =>
         readFileSync(new URL(path, import.meta.url), "utf8")).join("\n"))).toString("base64") +
       "')), 'poetree.py', 'exec'))\n" },
   }),
@@ -214,6 +214,10 @@ const resources = {
   InvokeCompetitions: resource("AWS::Lambda::Permission", {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
     SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/competitions*"),
+  }),
+  InvokeLeaderboard: resource("AWS::Lambda::Permission", {
+    FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
+    SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/GET/leaderboard"),
   }),
   Cache: resource("AWS::CloudFront::CachePolicy", {
     CachePolicyConfig: {
@@ -276,6 +280,7 @@ for (const [name, path] of Object.entries({
   PublicComments: "GET /poems/{id}/comments",
   ListCompetitions: "GET /competitions", ReadCompetition: "GET /competitions/{id}",
   CompetitionEntries: "GET /competitions/{id}/entries",
+  ReadLeaderboard: "GET /leaderboard",
 })) {
   resources[name] = resource("AWS::ApiGatewayV2::Route", {
     ApiId: ref("Api"), RouteKey: path, Target: sub("integrations/${Integration}"),

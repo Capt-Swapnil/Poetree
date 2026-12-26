@@ -113,6 +113,10 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
         if not isinstance(liked, bool):
             return reply(400, error="Choose whether to like this poem.")
         for attempt in range(4):
+            current_poem = poems.get_item(Key=poem_key, ConsistentRead=True).get("Item")
+            if not current_poem:
+                return reply(404, error="Poem unavailable.")
+            before = int(current_poem.get("likeCount", 0))
             exists = entry(like_key) is not None
             if exists == liked:
                 return reply(200, liked=liked, **latest_counts())
@@ -120,7 +124,19 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
                 "TableName": engagement.name, "Key": typed(entry_key(like_key)),
                 "ConditionExpression": "attribute_exists(#entry)", "ExpressionAttributeNames": {"#entry": "entry"},
             }}
-            if transact([change, count_update("likeCount", 1 if liked else -1)]):
+            update_count = count_update("likeCount", 1 if liked else -1)
+            update_count["Update"]["ConditionExpression"] = "attribute_exists(id) AND (attribute_not_exists(#counter) OR #counter = :before)"
+            update_count["Update"]["ExpressionAttributeValues"].pop(":minimum", None)
+            update_count["Update"]["ExpressionAttributeValues"].update(typed({":before": before}))
+            after = before + (1 if liked else -1)
+            if after < 0:
+                return reply(409, error="Like state changed. Refresh and try again.")
+            actions = [change, update_count]
+            if before:
+                actions.append({"Delete": {"TableName": messages.name, "Key": typed(ranking_key(poem_id, before))}})
+            if after:
+                actions.append({"Put": {"TableName": messages.name, "Item": typed(ranking_record(current_poem, after))}})
+            if transact(actions):
                 return reply(200, liked=liked, **latest_counts())
             sleep(0.025 * (2 ** attempt))
         return reply(409, error="The like couldn’t be saved. Try again.")
@@ -156,10 +172,10 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
             actions.extend([
                 absent_put(entry_key(reward_key)),
                 {"Update": {"TableName": accounts.name, "Key": typed({"id": member}),
-                            "UpdateExpression": "ADD #balance :reward",
+                            "UpdateExpression": "ADD #balance :reward, xp :xp",
                             "ConditionExpression": "attribute_exists(verifiedAt)",
                             "ExpressionAttributeNames": {"#balance": "leaves"},
-                            "ExpressionAttributeValues": typed({":reward": LEAVES_PER_COMMENT})}},
+                            "ExpressionAttributeValues": typed({":reward": LEAVES_PER_COMMENT, ":xp": 10})}},
             ])
         if transact(actions):
             return reply(201, comment=public_comment(comment), earned=LEAVES_PER_COMMENT if earned else 0,

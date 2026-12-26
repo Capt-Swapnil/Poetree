@@ -1991,3 +1991,56 @@ dialog #toast {
 .competition-dialog form {
   overflow-wrap: anywhere;
 }
+.leaderboard-dialog {
+  width: min(94vw, 680px);
+}
+.ranking-poem {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+.ranking-poem > div {
+  min-width: 0;
+  flex: 1;
+}
+.ranking-poem h3 {
+  margin: 0 0 5px;
+}
+.ranking-poem h3 button {
+  text-align: start;
+  font-family: var(--serif);
+}
+.ranking-position {
+  color: var(--gold);
+  min-width: 19px;
+  font-weight: 700;
+}
+.ranking-poem > strong {
+  text-align: end;
+}
+.ranking-poem > strong span {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--sub);
+  font-weight: 400;
+}
+.poet-level {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 12px;
+  margin: 14px 0;
+}
+.poet-level > strong {
+  color: var(--green);
+}
+.poet-level progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 8px;
+  accent-color: var(--green);
+}
+.poet-level small {
+  grid-column: 1 / -1;
+}

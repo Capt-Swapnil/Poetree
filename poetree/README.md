@@ -20,6 +20,12 @@ Create a group from Messages. The owner can invite poets through their profiles.
 
 Competitions use the live Leaves wallet. Hosting charges 300 Leaves and reserves the chosen prize pool. Each other poet can submit one published poem for free before the deadline. The entry preserves the poem’s submitted version. The host can finalise at any time and award one to three entrants, assigning the full reserved pool across the winners. Finalising closes entries and pays the winners together. Cancelling returns the prize pool once. The hosting fee is retained.
 
+The public Most-liked poems leaderboard ranks poems with at least one like, and updates on likes, unlikes and poem deletion. XP is saved per account and appears on public profiles with level progress. Eligible actions earn 15 XP for publishing a poem, 10 XP for a first comment on someone else’s poem, 20 XP for a competition entry and 100 XP for a win. Retry requests award once. Spending Leaves and deleting a poem preserve earned XP. XP begins with actions completed after this feature is deployed. The server derives levels from cumulative XP using the thresholds in aws/progression.py.
+
+Explore lists live poems newest first using the publication timestamp. Opening Explore refreshes the feed, and a new poem appears at the top. The Following filter on Home does not affect Explore.
+
+For an existing environment, run `node aws/backfill-ranking.mjs` after deployment to seed ranking records for previously liked poems. This does not backfill XP.
+
 To deploy the AWS stack, run `node aws/deploy.mjs` with an authenticated AWS CLI and wait for CloudFormation to finish. Run `node aws/deploy.mjs --outputs` to regenerate the frontend configuration. The defaults target the private Poetree preview and port 4173 for local development. Use `POETREE_SITE`, `POETREE_STACK`, and `AWS_REGION` to configure another environment. The frontend configuration contains public endpoint addresses and the public Cognito client ID.
 
 ## Assets

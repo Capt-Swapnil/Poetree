@@ -224,12 +224,12 @@ function post(p) {
 function render() {
   top();
   right();
-  if (page === "Home" && hasBackend && homeSection === "latest") {
+  if (hasBackend && ((page === "Home" && homeSection === "latest") || page === "Explore")) {
     $("#feed").innerHTML = `<header class="reading-room-header">
-      ${row("<h1>Your reading room</h1>", button("write:Poem", icon("Feather", 17) + "Write a poem", "primary"))}
-      <div class="tabs">${button("latestPoems", "Latest poems", "on")}${button("followingPoems", "Following")}${button("communityDemo", "Community demo")}</div>
-    </header>${setup()}${poetry.feedHTML()}`;
-    document.title = "Poetree · Home";
+      ${row("<h1>" + (page === "Explore" ? "Explore" : "Your reading room") + "</h1>", button("write:Poem", icon("Feather", 17) + "Write a poem", "primary"))}
+      ${page === "Explore" ? "<p>Newest poems first</p>" : '<div class="tabs">' + button("latestPoems", "Latest poems", "on") + button("followingPoems", "Following") + button("communityDemo", "Community demo") + "</div>"}
+    </header>${setup()}${poetry.feedHTML(page === "Explore")}`;
+    document.title = "Poetree · " + page;
     return;
   }
   let content = "",
@@ -425,7 +425,8 @@ async function loadAccount() {
     render();
     if (!account.country) countryCheck();
     else if (!account.setup) editProfile();
-    else if (panel.open) panel.close();
+    else if (panel.open && panel.querySelector("#heading")?.textContent === "Account unavailable")
+      panel.close();
   } catch (error) {
     if (hasSession()) {
       show(
@@ -691,6 +692,7 @@ function thread(k) {
 function navigate(where, refreshLive = true) {
   panel.close();
   if (hasBackend && where === "Competitions") return liveCompetitions.actions.liveCompetitions();
+  if (hasBackend && where === "Leaderboard") return poetry.actions.liveLeaderboard();
   if (hasBackend && where === "Messages") return liveChat.index();
   if (hasBackend && where === "Chat rooms") return liveChat.index(true);
   if (where === "My profile") return profile(me);
@@ -729,7 +731,7 @@ function navigate(where, refreshLive = true) {
   query = "";
   page = where;
   render();
-  if (where === "Home" && refreshLive && hasBackend) void poetry.load();
+  if (["Home", "Explore"].includes(where) && refreshLive && hasBackend) void poetry.load();
   window.scrollTo(0, 0);
 }
 function run(act) {

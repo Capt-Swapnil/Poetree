@@ -148,7 +148,9 @@ def competition_request(event, member, reply):
                 "UpdateExpression": "ADD entryCount :one", "ConditionExpression": "#s = :open AND deadline >= :now",
                 "ExpressionAttributeNames": {"#s": "state"},
                 "ExpressionAttributeValues": typed({":one": 1, ":open": "open", ":now": now})}})
-        if not transact([put(entry, True), *updates]):
+        xp = {"Update":{"TableName":table.name,"Key":typed({"id":member}),
+                        "UpdateExpression":"ADD xp :xp","ExpressionAttributeValues":typed({":xp":20})}}
+        if not transact([put(entry, True), *updates, xp]):
             return reply(409, error="Entries are closed or this entry was already submitted.")
         return reply(201, submitted=True)
 
@@ -187,9 +189,9 @@ def competition_request(event, member, reply):
             return reply(400, error="Choose winners from the submitted entries.")
         actions.extend([
             {"Update": {"TableName": table.name, "Key": typed({"id":winner["authorId"]}),
-                "UpdateExpression":"ADD #b :award", "ConditionExpression":"attribute_exists(verifiedAt) AND (attribute_not_exists(#b) OR #b <= :max)",
+                "UpdateExpression":"ADD #b :award, xp :xp", "ConditionExpression":"attribute_exists(verifiedAt) AND (attribute_not_exists(#b) OR #b <= :max)",
                 "ExpressionAttributeNames":{"#b":"leaves"},
-                "ExpressionAttributeValues":typed({":award":winner["amount"],":max":MAX_LEAVES-winner["amount"]})}},
+                "ExpressionAttributeValues":typed({":award":winner["amount"],":max":MAX_LEAVES-winner["amount"],":xp":100})}},
             history(winner["authorId"], "Prize: "+item["name"], winner["amount"], "award"),
         ])
     final = state_condition()

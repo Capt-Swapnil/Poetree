@@ -28,6 +28,9 @@ export function createPoetry({
   let promptText = "";
   let publishing = false;
   let followingOnly = false;
+  let rankedPoems = [],
+    rankingCursor = null,
+    rankingLoading = false;
   const likes = new Map();
   const pendingLikes = new Set();
   const pendingComments = new Map();
@@ -41,6 +44,90 @@ export function createPoetry({
 
   function author(poem) {
     return button("publicProfile:" + poem.authorId, safe(poem.authorName), "poem-author");
+  }
+
+  async function refreshProgress() {
+    if (!account()) return;
+    try {
+      Object.assign(account(), await request("/account", { authenticated: true }));
+      redraw();
+    } catch {
+      /* The next profile load retrieves the saved progress. */
+    }
+  }
+
+  function levelMarkup(profile) {
+    const xp = profile.xp ?? 0,
+      start = profile.levelStart ?? 0,
+      next = profile.nextLevelXp;
+    const percent = next ? Math.min(100, Math.max(0, ((xp - start) / (next - start)) * 100)) : 100;
+    return (
+      '<section class="poet-level"><strong>Level ' +
+      (profile.level ?? 1) +
+      " · " +
+      safe(profile.levelName || "Seed") +
+      "</strong><span>" +
+      xp +
+      " XP</span>" +
+      '<progress aria-label="Progress to next level" max="100" value="' +
+      percent +
+      '"></progress>' +
+      "<small>" +
+      (next ? next - xp + " XP to the next level" : "Highest level reached") +
+      "</small></section>"
+    );
+  }
+
+  async function leaderboard(more = false) {
+    if (rankingLoading) return;
+    rankingLoading = true;
+    if (!more) {
+      rankedPoems = [];
+      rankingCursor = null;
+      show("Most-liked poems", '<p role="status">Loading ranking…</p>', "leaderboard-dialog");
+    }
+    const heading = panel.querySelector("#heading");
+    try {
+      const data = await request(
+        "/leaderboard" +
+          (more && rankingCursor ? "?" + new URLSearchParams({ cursor: rankingCursor }) : ""),
+      );
+      if (!heading.isConnected || !panel.open) return;
+      rankedPoems = more ? [...rankedPoems, ...data.poems] : data.poems;
+      rankingCursor = data.cursor;
+      show(
+        "Most-liked poems",
+        "<p>All-time ranking · Poems with at least one like</p>" +
+          (rankedPoems
+            .filter((poem) => !hiddenAuthor(poem.authorId))
+            .map(
+              (poem, index) =>
+                '<article class="ranking-poem"><span class="ranking-position">' +
+                (index + 1) +
+                "</span><div><h3>" +
+                button("readPoem:" + poem.id, safe(poem.title)) +
+                "</h3>" +
+                author(poem) +
+                "</div><strong>" +
+                poem.likeCount +
+                " <span>likes</span></strong></article>",
+            )
+            .join("") || "<p>No liked poems yet.</p>") +
+          (rankingCursor ? button("moreRanking", "Load more poems", "outline") : ""),
+        "leaderboard-dialog",
+      );
+    } catch (error) {
+      if (heading.isConnected)
+        show(
+          "Most-liked poems",
+          '<p role="alert">' +
+            safe(error.message) +
+            "</p>" +
+            button("liveLeaderboard", "Try again", "outline"),
+        );
+    } finally {
+      rankingLoading = false;
+    }
   }
 
   function bookmarkControl(poem) {
@@ -124,7 +211,7 @@ export function createPoetry({
     }
   }
 
-  function feedHTML() {
+  function feedHTML(explore = false) {
     if (failure)
       return `<div class="card box"><p role="alert">${safe(failure)}</p>${button("refreshPoems", "Try again", "outline")}</div>`;
     if (!loaded) return '<p class="empty" role="status">Loading poems…</p>';
@@ -135,7 +222,7 @@ export function createPoetry({
         .filter(
           (poem) =>
             !hiddenAuthor(poem.authorId) &&
-            (!followingOnly || account()?.followingUsers?.includes(poem.authorId)),
+            (explore || !followingOnly || account()?.followingUsers?.includes(poem.authorId)),
         )
         .map(card)
         .join("") +
@@ -308,6 +395,7 @@ export function createPoetry({
       });
       commentDrafts.delete(id);
       setLeaves(result.leaves);
+      if (result.earned) await refreshProgress();
       if (form.isConnected && panel.open) {
         form.reset();
         const list = panel.querySelector(".public-comment-list");
@@ -368,6 +456,7 @@ export function createPoetry({
             <div><h2>${safe(profile.name)}</h2><p><strong>Country</strong> · ${safe(countryName.of(profile.country))}</p></div>
           </div>
           <p><b>${profile.followerCount ?? 0}</b> followers · <b>${profile.followingCount ?? 0}</b> following</p>
+          ${levelMarkup(profile)}
           <div class="profile-controls">
             ${!own && !relation?.blocked && !relation?.blockedByOther ? button("liveDm:" + id, "Message", "primary") : ""}
             ${!own && !relation?.blocked && !relation?.blockedByOther ? button("inviteToGroup:" + id, "Invite to group", "outline") : ""}
@@ -517,6 +606,7 @@ export function createPoetry({
       draft = { id: "", title: "", language: "English", body: "" };
       if (form.isConnected && panel.open) panel.close();
       goHome();
+      await refreshProgress();
       toast("Poem published");
     } catch (error) {
       if (form.isConnected && panel.open) drawStudio(error.message);
@@ -575,6 +665,8 @@ export function createPoetry({
   }
 
   const actions = {
+    liveLeaderboard: () => leaderboard(),
+    moreRanking: () => leaderboard(true),
     followingPoems: () => {
       followingOnly = !followingOnly;
       redraw();

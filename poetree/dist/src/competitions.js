@@ -22,6 +22,7 @@ export function createCompetitions({
   const balance = async () => {
     if (account()) {
       const data = await request("/account", { authenticated: true });
+      Object.assign(account(), data);
       setLeaves(data.leaves);
     }
   };
@@ -164,7 +165,7 @@ export function createCompetitions({
           (entryOpen && !own
             ? button("enterLiveCompetition", "Submit a poem for free", "primary")
             : "") +
-        (own && active
+          (own && active
             ? '<div class="profile-controls">' +
               button("judgeLiveCompetition", "Award winners", "primary") +
               button("confirmCancelCompetition", "Cancel competition", "outline") +
