@@ -1958,3 +1958,36 @@ dialog #toast {
 .chat-error {
   color: #933c32;
 }
+.competition-dialog {
+  width: min(94vw, 680px);
+}
+.competition-card {
+  border-top: 1px solid var(--line);
+  padding: 17px 0;
+}
+.competition-card p {
+  margin: 8px 0;
+}
+.competition-card h3 button {
+  font-family: var(--serif);
+  font-size: 1.2rem;
+}
+.competition-info > p:first-child {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.competition-award-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.competition-error {
+  color: #933c32;
+  margin: 0;
+}
+.competition-entries {
+  margin-top: 10px;
+}
+.competition-dialog form {
+  overflow-wrap: anywhere;
+}

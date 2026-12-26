@@ -58,6 +58,8 @@ def handler(event, _context):
         return poem_request(event, table, poems, response)
     if route == "GET /poems/{id}/comments":
         return engage_request(event, table, poems, engagement, response)
+    if route.startswith("GET /competitions"):
+        return competition_request(event, None, response)
     if route == "GET /profiles/{id}":
         profile_id = (event.get("pathParameters") or {}).get("id", "")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", profile_id):
@@ -106,6 +108,8 @@ def handler(event, _context):
         return chat_request(event, claims["sub"], response)
     if route in ("POST /groups", "GET /groups/{id}", "PUT /groups/{id}"):
         return group_request(event, claims["sub"], response)
+    if route.startswith("POST /competitions"):
+        return competition_request(event, claims["sub"], response)
     key = {"id": claims["sub"]}
     detected = country_code(headers.get("cloudfront-viewer-country"))
 
