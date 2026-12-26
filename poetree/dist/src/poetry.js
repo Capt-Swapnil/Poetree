@@ -168,6 +168,7 @@ export function createPoetry({
           ${button("poemText", "Larger text", "outline")}
           ${bookmarkControl(poem)}
           ${button("sharePoem:" + poem.id, icon("Share2", 17) + "Share", "outline")}
+          ${account()?.id !== poem.authorId ? button("walletGift:" + poem.authorId, icon("Gift", 17) + "Gift Leaves", "outline") : ""}
           ${account()?.id === poem.authorId ? button("confirmPoemDelete:" + poem.id, "Delete poem", "link") : ""}
         </div>
         <section class="public-comments" aria-labelledby="poem-comments-heading">
@@ -328,12 +329,46 @@ export function createPoetry({
       const photo = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(profile.photo)
         ? '<img alt="" src="' + safe(profile.photo) + '">'
         : "";
+      const own = account()?.id === id;
+      const banner = ["parchment", "midnight-forest"].includes(profile.banner)
+        ? profile.banner
+        : "default";
+      const layout = ["bookshelf", "creative-wall"].includes(profile.layout)
+        ? profile.layout
+        : "default";
+      const links = (profile.poems || [])
+        .map((poem) =>
+          button(
+            "readPoem:" + poem.id,
+            "<span>" + safe(poem.title) + "</span><small>" + safe(poem.language) + "</small>",
+            "profile-poem",
+          ),
+        )
+        .join("");
       show(
         "Poet profile",
-        `<div class="profile"><span class="avatar" style="--size:72px">
-        ${photo || '<span aria-hidden="true">P</span>'}</span><h2>${safe(profile.name)}</h2>
-        <p><strong>Country</strong> · ${safe(countryName.of(profile.country))}</p>
-        ${profile.bio ? '<p dir="auto">' + safe(profile.bio) + "</p>" : ""}</div>`,
+        `<div class="profile-room" data-layout="${layout}">
+          <div class="profile-banner" data-banner="${banner}" aria-hidden="true"></div>
+          <div class="profile-identity"><span class="avatar" style="--size:72px">
+            ${photo || '<span aria-hidden="true">P</span>'}</span>
+            <div><h2>${safe(profile.name)}</h2><p><strong>Country</strong> · ${safe(countryName.of(profile.country))}</p></div>
+          </div>
+          <div class="profile-controls">
+            ${
+              own
+                ? button("edit", "Edit profile", "outline") +
+                  button("wallet", "Profile styles", "primary")
+                : button("walletGift:" + id, icon("Gift", 17) + "Gift Leaves", "outline")
+            }
+          </div>
+          <div class="profile-sections">
+            ${profile.bio ? '<section class="profile-about"><h3>About</h3><p dir="auto">' + safe(profile.bio) + "</p></section>" : ""}
+            <section class="profile-publications"><h3>Published poems</h3>
+              ${links ? '<div class="profile-poems">' + links + "</div>" : profile.poems === null ? "<p>Publications are temporarily unavailable.</p>" : "<p>No poems published yet.</p>"}
+            </section>
+          </div>
+        </div>`,
+        "live-profile",
       );
     } catch (error) {
       if (heading.isConnected && panel.open)
@@ -520,5 +555,16 @@ export function createPoetry({
     deletePoem,
   };
 
-  return { feedHTML, load, bookmarks, write, publish, postComment, capture, open, actions };
+  return {
+    feedHTML,
+    load,
+    bookmarks,
+    write,
+    publish,
+    postComment,
+    capture,
+    open,
+    openProfile,
+    actions,
+  };
 }

@@ -10,6 +10,7 @@ import {
   startAuth,
 } from "./auth.js";
 import { createPoetry } from "./poetry.js";
+import { createWallet } from "./wallet.js";
 import {
   people,
   me,
@@ -485,6 +486,9 @@ function saveProfile(profile) {
 
 function profile(i) {
   if (i === me && !account) return welcome();
+  if (i === me && hasBackend) {
+    return account.country ? poetry.openProfile(account.id) : countryCheck();
+  }
   if (!allowed(i)) return settings();
   const [name, handle, bio, followers, following] = people[i];
   const n = followers + Number(state.following.includes(i));
@@ -711,6 +715,7 @@ function run(act) {
     i = Number(v),
     p = item(i);
   if (Object.hasOwn(poetry.actions, a)) return poetry.actions[a](v, extra.join(":"));
+  if (Object.hasOwn(wallet.actions, a)) return wallet.actions[a](v, extra.join(":"));
   switch (a) {
     case "latestPoems":
       homeSection = "latest";
@@ -927,14 +932,7 @@ function run(act) {
       );
     case "wallet":
       if (!hasBackend) return run("demoWallet");
-      if (!account) return run("account");
-      return show(
-        "Leaves wallet",
-        '<h1 class="gold">' +
-          leaves() +
-          " Leaves</h1>" +
-          "<p>Earn 5 Leaves for your first public comment on another poet’s poem.</p>",
-      );
+      return wallet.open();
     case "demoWallet":
       return show(
         "Demo Leaves wallet",
@@ -1100,6 +1098,8 @@ document.addEventListener("submit", (e) => {
       return poetry.publish();
     case "poem-comment":
       return poetry.postComment(f.dataset.id);
+    case "send-leaves":
+      return wallet.send(f);
   }
   panel.close();
   update();
@@ -1152,6 +1152,24 @@ const poetry = createPoetry({
   goHome: () => navigate("Home", false),
   setLeaves: (value) => {
     if (account) account.leaves = value;
+  },
+});
+const wallet = createWallet({
+  request,
+  button,
+  icon,
+  safe,
+  show,
+  toast,
+  panel,
+  account: () => account,
+  accountMenu: () => run("account"),
+  verifyCountry: countryCheck,
+  setLeaves: (value) => {
+    if (account) {
+      account.leaves = value;
+      render();
+    }
   },
 });
 panel.addEventListener("input", (event) => {

@@ -1705,3 +1705,217 @@ dialog #toast {
 .comment-more:not(:empty) {
   margin-top: 10px;
 }
+/* Leaves wallet and profile styles */
+.wallet-dialog,
+.live-profile {
+  width: min(94vw, 620px);
+}
+.wallet-balance {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--gold);
+  font: 700 1.8rem var(--serif);
+}
+.wallet-shop {
+  margin-top: 22px;
+}
+.wallet-shop-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.wallet-shop-heading h3 {
+  margin: 0 0 11px;
+}
+.wallet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.wallet-product {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 11px;
+}
+.wallet-product .outline {
+  justify-self: start;
+  padding-inline: 9px;
+}
+.wallet-swatch,
+.profile-banner {
+  border-radius: 8px;
+  background: linear-gradient(115deg, #e6eee4, #f1eee0);
+}
+.wallet-swatch {
+  height: 51px;
+}
+.wallet-swatch[data-style="parchment"],
+.profile-banner[data-banner="parchment"] {
+  background:
+    repeating-linear-gradient(0deg, #96683516 0px 1px, transparent 1px 8px),
+    linear-gradient(100deg, #f5edd9, #dfc69c);
+}
+.wallet-swatch[data-style="midnight-forest"],
+.profile-banner[data-banner="midnight-forest"] {
+  background:
+    linear-gradient(110deg, #102923c4, #1b3d3466),
+    url("../assets/waters.png") center 49% / cover;
+}
+.wallet-swatch[data-style="bookshelf"],
+.wallet-swatch[data-style="creative-wall"] {
+  display: flex;
+  align-items: end;
+  gap: 6px;
+  padding: 10px;
+  overflow: hidden;
+}
+.wallet-swatch[data-style="bookshelf"] i {
+  width: 17%;
+  min-height: 24px;
+  background: #afc0a7;
+  border-left: 4px solid #456449;
+  border-radius: 3px;
+}
+.wallet-swatch[data-style="bookshelf"] i:last-child {
+  min-height: 31px;
+  background: #decaa6;
+  border-left-color: #9b7545;
+}
+.wallet-swatch[data-style="creative-wall"] {
+  align-items: center;
+}
+.wallet-swatch[data-style="creative-wall"] i {
+  width: 26%;
+  height: 24px;
+  background: #c4ceb4;
+  border-radius: 3px;
+  transform: rotate(-6deg);
+}
+.wallet-swatch[data-style="creative-wall"] i:nth-child(2) {
+  height: 32px;
+  background: #dfcba9;
+  transform: rotate(6deg);
+}
+.wallet-active {
+  color: var(--green);
+  font-size: 0.9rem;
+  align-self: center;
+}
+.wallet-history {
+  margin: 23px 0 10px;
+}
+.wallet-history ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.wallet-history li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.wallet-history small {
+  display: block;
+}
+.wallet-error {
+  color: #933c32;
+}
+.profile-banner {
+  height: 112px;
+}
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.profile-identity p {
+  margin: 3px 0 0;
+}
+.profile-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 14px 0 16px;
+}
+.profile-sections h3 {
+  margin: 0 0 10px;
+}
+.profile-sections p {
+  color: var(--sub);
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.profile-sections {
+  display: grid;
+  gap: 14px;
+}
+.profile-poems {
+  display: grid;
+  gap: 7px;
+}
+.profile-poem {
+  min-height: 46px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  max-width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  background: #f3f5ef;
+}
+.profile-room[data-layout="bookshelf"] .profile-poems {
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+}
+.profile-room[data-layout="bookshelf"] .profile-poem {
+  min-height: 81px;
+  justify-content: flex-start;
+  font-family: var(--serif);
+  border-inline-start: 5px solid #6f8965;
+  background: #e8eee1;
+}
+.profile-room[data-layout="bookshelf"] .profile-poem:nth-child(even) {
+  border-inline-start-color: #a87c42;
+  background: #f5eddd;
+}
+.profile-room[data-layout="creative-wall"] .profile-sections:has(.profile-about) {
+  grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+}
+.profile-room[data-layout="creative-wall"] .profile-sections > section {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.profile-room[data-layout="creative-wall"] .profile-about {
+  background: #e8eee1;
+}
+.profile-room[data-layout="creative-wall"] .profile-poem {
+  background: #f7eedf;
+}
+@media (max-width: 400px) {
+  .wallet-product {
+    padding: 8px;
+  }
+  .wallet-product .outline {
+    font-size: 0.79rem;
+    padding-inline: 6px;
+  }
+  .profile-banner {
+    height: 84px;
+  }
+}

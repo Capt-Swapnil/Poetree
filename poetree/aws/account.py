@@ -8,12 +8,14 @@ import re
 from datetime import datetime, timezone
 
 import boto3
+from boto3.dynamodb.conditions import Attr
 from botocore.exceptions import ClientError
 
 database = boto3.resource("dynamodb")
 table = database.Table(os.environ["ACCOUNT_TABLE"])
 poems = database.Table(os.environ["POEM_TABLE"])
 engagement = database.Table(os.environ["ENGAGEMENT_TABLE"])
+ledger = database.Table(os.environ["LEAVES_LEDGER"])
 transaction_client = boto3.client("dynamodb")
 
 
@@ -61,9 +63,28 @@ def handler(event, _context):
         public = table.get_item(Key={"id": profile_id}, ConsistentRead=True).get("Item", {})
         if not public.get("verifiedAt"):
             return response(404, error="Profile unavailable.")
+        try:
+            publications = poems.query(
+                IndexName="ByAuthor", KeyConditionExpression=Key("authorId").eq(profile_id),
+                ScanIndexForward=False, Limit=6,
+            )["Items"]
+        except ClientError as error:
+            details = error.response["Error"]
+            if details["Code"] != "ValidationException" or "backfilling global secondary index" not in details["Message"]:
+                raise
+            recent = poems.query(
+                IndexName="Latest", KeyConditionExpression=Key("feed").eq("public"),
+                FilterExpression=Attr("authorId").eq(profile_id), ScanIndexForward=False, Limit=24,
+            )
+            publications = recent["Items"][:6]
+            if not publications and recent.get("LastEvaluatedKey"):
+                publications = None
         return response(
             200, name=public.get("name") or "Poetree member",
             country=public["country"], bio=public.get("bio", ""), photo=public.get("photo", ""),
+            poems=[{key: poem[key] for key in ("id", "title", "language")} for poem in publications]
+                  if publications is not None else None,
+            **profile_style(public),
         )
     claims = context.get("authorizer", {}).get("jwt", {}).get("claims", {})
     if claims.get("token_use") != "id" or str(claims.get("email_verified")).lower() != "true" or not claims.get("sub"):
@@ -72,6 +93,9 @@ def handler(event, _context):
         return poem_request(event, table, poems, response, claims)
     if route in ("GET /poems/{id}/like", "PUT /poems/{id}/like", "POST /poems/{id}/comments"):
         return engage_request(event, table, poems, engagement, response, claims)
+    if route in ("GET /account/wallet", "POST /account/wallet/gifts",
+                 "POST /account/wallet/unlocks", "PUT /account/wallet/style"):
+        return wallet_request(event, claims["sub"], table, ledger, response)
     key = {"id": claims["sub"]}
     detected = country_code(headers.get("cloudfront-viewer-country"))
 

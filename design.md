@@ -91,7 +91,7 @@ The country-mismatch state now uses the Figma instruction, concise alert, and Tr
 
 The reading room has a Latest poems feed backed by AWS and a separate Community demo. Writing studio offers a preview that retains spacing and stanza breaks, then publishes for free. The full poem reader offers larger text, bookmarks and share links. Each poem links to its author’s profile info, including their verified country. The verification dialog now explains that the country is visible on the profile.
 
-Published poems show live like and comment counts. The reader shows public comments with author links and displays the 5 Leaves reward for a first comment on someone else’s poem. The Leaves wallet reflects the AWS balance. The Community demo still uses browser-local data for sample posts, chat, gifts and competitions. Bookmarks for live poems also stay in the browser.
+Published poems show live like and comment counts. The reader shows public comments with author links and displays the 5 Leaves reward for a first comment on someone else’s poem. The live wallet shows recent gifts and unlocks. Poets can send Leaves from a profile or poem, and choose a banner or preset layout in the wallet. The public profile shows the selected style and the poet’s latest publications. The Community demo uses browser-local data for sample posts, chat and competitions. Bookmarks for live poems also stay in the browser.
 
 Desktop CSS uses three columns capped at 1360 px. At 1070 px the left navigation becomes an icon rail. At 914 px the right sidebar hides. At 779 px the site switches to one column with bottom navigation. Further adjustments occur at 1270, 555, and 370 px. The Figma account screens are 390 px wide.
 

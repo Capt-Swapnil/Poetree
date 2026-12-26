@@ -76,6 +76,7 @@ const resources = {
       { AttributeName: "id", AttributeType: "S" },
       { AttributeName: "feed", AttributeType: "S" },
       { AttributeName: "chronology", AttributeType: "S" },
+      { AttributeName: "authorId", AttributeType: "S" },
     ],
     KeySchema: [{ AttributeName: "id", KeyType: "HASH" }],
     GlobalSecondaryIndexes: [{
@@ -87,6 +88,13 @@ const resources = {
       Projection: { ProjectionType: "INCLUDE", NonKeyAttributes: [
         "authorId", "authorName", "title", "language", "createdAt", "excerpt",
       ] },
+    }, {
+      IndexName: "ByAuthor",
+      KeySchema: [
+        { AttributeName: "authorId", KeyType: "HASH" },
+        { AttributeName: "chronology", KeyType: "RANGE" },
+      ],
+      Projection: { ProjectionType: "INCLUDE", NonKeyAttributes: ["title", "language"] },
     }],
     DeletionProtectionEnabled: true,
   }, retained),
@@ -102,6 +110,18 @@ const resources = {
     ],
     DeletionProtectionEnabled: true,
   }, retained),
+  LeavesLedger: resource("AWS::DynamoDB::Table", {
+    BillingMode: "PAY_PER_REQUEST",
+    AttributeDefinitions: [
+      { AttributeName: "memberId", AttributeType: "S" },
+      { AttributeName: "entry", AttributeType: "S" },
+    ],
+    KeySchema: [
+      { AttributeName: "memberId", KeyType: "HASH" },
+      { AttributeName: "entry", KeyType: "RANGE" },
+    ],
+    DeletionProtectionEnabled: true,
+  }, retained),
   Logs: resource("AWS::Logs::LogGroup", {
     LogGroupName: "/aws/lambda/" + stackName, RetentionInDays: 7,
   }),
@@ -113,7 +133,8 @@ const resources = {
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:UpdateItem"], Resource: get("Accounts", "Arn") },
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:UpdateItem", "dynamodb:BatchGetItem"], Resource: get("Poems", "Arn") },
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Query"], Resource: get("Engagement", "Arn") },
-      { Effect: "Allow", Action: "dynamodb:Query", Resource: sub("${Poems.Arn}/index/Latest") },
+      { Effect: "Allow", Action: "dynamodb:Query", Resource: [sub("${Poems.Arn}/index/Latest"), sub("${Poems.Arn}/index/ByAuthor")] },
+      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query"], Resource: get("LeavesLedger", "Arn") },
       { Effect: "Allow", Action: ["logs:CreateLogStream", "logs:PutLogEvents"], Resource: get("Logs", "Arn") },
     ] } }],
   }),
@@ -123,8 +144,8 @@ const resources = {
     Runtime: "python3.13",
     Handler: "index.handler",
     Timeout: 6,
-    Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), ORIGIN_KEY: ref("OriginKey") } },
-    Code: { ZipFile: ["poems.py", "engagement.py", "account.py"].map(path => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n") },
+    Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), ORIGIN_KEY: ref("OriginKey") } },
+    Code: { ZipFile: ["poems.py", "engagement.py", "wallet.py", "account.py"].map(path => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n") },
   }),
   Api: resource("AWS::ApiGatewayV2::Api", {
     Name: stackName,
@@ -203,6 +224,8 @@ for (const [name, path] of Object.entries({
   ReadAccount: "GET /account", VerifyCountry: "POST /account/country", SaveProfile: "PUT /account/profile",
   PublishPoem: "POST /poems", DeletePoem: "DELETE /poems/{id}",
   GetLike: "GET /poems/{id}/like", SetLike: "PUT /poems/{id}/like", AddComment: "POST /poems/{id}/comments",
+  ReadWallet: "GET /account/wallet", SendGift: "POST /account/wallet/gifts",
+  UnlockStyle: "POST /account/wallet/unlocks", ApplyStyle: "PUT /account/wallet/style",
 })) {
   resources[name] = resource("AWS::ApiGatewayV2::Route", {
     ApiId: ref("Api"), RouteKey: path, Target: sub("integrations/${Integration}"),
