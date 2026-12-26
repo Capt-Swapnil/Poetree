@@ -13,6 +13,7 @@ import { createPoetry } from "./poetry.js";
 import { createWallet } from "./wallet.js";
 import { createChat } from "./chat.js";
 import { createCompetitions } from "./competitions.js";
+import { createNotifications } from "./notifications.js";
 import {
   people,
   me,
@@ -123,7 +124,7 @@ function top() {
  <form id="search" role="search">${icon("Search", 21)}<input aria-label="Search Poetree" placeholder="Search poems, people, and more..." value="${safe(query)}" type="search"><kbd>/</kbd></form>
  <div class="actions">${tool("search", "Search", "Search", "small-screen")}${account ? button("wallet", leaves(), "balance", "Leaves wallet") : hasBackend ? "" : button("demoWallet", leaves(state.leaves), "balance", "Demo Leaves wallet")}
  ${button("write:Poem", icon("Feather", 18) + "Write", "primary write")}
- ${tool("notifications", "Bell", "Notifications", state.notified ? "" : "new")}${account ? button("account", avatar(me, 39) + icon("ChevronDown", 16), "account", "Account menu") : button("account", "Log in", "outline auth-entry")}</div></div>`;
+ ${tool("notifications", "Bell", "Notifications", account && liveNotifications.hasUnread() ? "new" : "")}${account ? button("account", avatar(me, 39) + icon("ChevronDown", 16), "account", "Account menu") : button("account", "Log in", "outline auth-entry")}</div></div>`;
   $("#left").innerHTML =
     `<nav aria-label="Main navigation">${nav()}</nav>${setup()}<div class="motto">Rooted in words,<br>connected by stories.</div>`;
   $("#mobile").innerHTML = [
@@ -420,6 +421,7 @@ async function loadAccount() {
     await finishAuth();
     if (!hasSession()) return;
     account = await getAccount();
+    liveNotifications.start();
     key = demoKey + "." + account.id;
     state = Object.assign(initial(), JSON.parse(localStorage.getItem(key) || "{}"));
     render();
@@ -742,6 +744,7 @@ function run(act) {
   if (Object.hasOwn(wallet.actions, a)) return wallet.actions[a](v, extra.join(":"));
   if (Object.hasOwn(liveChat.actions, a)) return liveChat.actions[a](v, extra.join(":"));
   if (Object.hasOwn(liveCompetitions.actions, a)) return liveCompetitions.actions[a](v);
+  if (Object.hasOwn(liveNotifications.actions, a)) return liveNotifications.actions[a](v);
   switch (a) {
     case "latestPoems":
       homeSection = "latest";
@@ -792,6 +795,7 @@ function run(act) {
           button("logout", icon("LogOut") + "Log out", "list"),
       );
     case "notifications":
+      if (hasBackend) return liveNotifications.open();
       state.notified = true;
       update();
       return show(
@@ -1240,6 +1244,17 @@ const liveCompetitions = createCompetitions({
       render();
     }
   },
+});
+const liveNotifications = createNotifications({
+  request,
+  button,
+  safe,
+  show,
+  panel,
+  run,
+  account: () => account,
+  accountMenu: () => run("account"),
+  redraw: render,
 });
 panel.addEventListener("input", (event) => {
   if (event.target.form?.id === "poem-studio") poetry.capture();

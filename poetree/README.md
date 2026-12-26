@@ -26,6 +26,10 @@ Explore lists live poems newest first using the publication timestamp. Opening E
 
 For an existing environment, run `node aws/backfill-ranking.mjs` after deployment to seed ranking records for previously liked poems. This does not backfill XP.
 
+The bell opens the AWS notification inbox for new likes, comments, followers, private and group messages, group invitations, and competition results. Competition results go to all entrants. Notification links open the relevant feature. Read state is private and persists in the inbox. The app checks for recent unread activity every 30 seconds while signed in and visible. Ignore and block filters apply when fetching notifications. New events begin after the stream mappings are enabled. Repeated stream delivery preserves the notification’s existing read state.
+
+Notifications use a DynamoDB table and stream mappings on engagement, social preferences and messages. The existing Lambda processes stream events. Large competition audiences are processed through chained, durable jobs of 20 entrants each.
+
 To deploy the AWS stack, run `node aws/deploy.mjs` with an authenticated AWS CLI and wait for CloudFormation to finish. Run `node aws/deploy.mjs --outputs` to regenerate the frontend configuration. The defaults target the private Poetree preview and port 4173 for local development. Use `POETREE_SITE`, `POETREE_STACK`, and `AWS_REGION` to configure another environment. The frontend configuration contains public endpoint addresses and the public Cognito client ID.
 
 ## Assets

@@ -17,6 +17,7 @@ poems = database.Table(os.environ["POEM_TABLE"])
 engagement = database.Table(os.environ["ENGAGEMENT_TABLE"])
 ledger = database.Table(os.environ["LEAVES_LEDGER"])
 transaction_client = boto3.client("dynamodb")
+notifications = database.Table(os.environ["NOTIFICATIONS_TABLE"])
 messages = database.Table(os.environ["CHAT_TABLE"])
 image_store = boto3.client("s3")
 
@@ -49,6 +50,8 @@ def valid_photo(value):
 
 
 def handler(event, _context):
+    if "Records" in event and "requestContext" not in event:
+        return notification_stream(event, _context)
     headers = event.get("headers") or {}
     if not hmac.compare_digest(headers.get("x-poetree-origin", ""), os.environ["ORIGIN_KEY"]):
         return response(403, error="Use the Poetree account endpoint.")
@@ -111,6 +114,8 @@ def handler(event, _context):
         return chat_request(event, claims["sub"], response)
     if route in ("POST /groups", "GET /groups/{id}", "PUT /groups/{id}"):
         return group_request(event, claims["sub"], response)
+    if route in ("GET /notifications", "POST /notifications/read"):
+        return notification_request(event, claims["sub"], response)
     if route.startswith("POST /competitions"):
         return competition_request(event, claims["sub"], response)
     key = {"id": claims["sub"]}

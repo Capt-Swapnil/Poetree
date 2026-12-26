@@ -100,6 +100,7 @@ const resources = {
     DeletionProtectionEnabled: true,
   }, retained),
   Engagement: resource("AWS::DynamoDB::Table", {
+    StreamSpecification: { StreamViewType: "NEW_AND_OLD_IMAGES" },
     BillingMode: "PAY_PER_REQUEST",
     AttributeDefinitions: [
       { AttributeName: "poemId", AttributeType: "S" },
@@ -112,6 +113,7 @@ const resources = {
     DeletionProtectionEnabled: true,
   }, retained),
   LeavesLedger: resource("AWS::DynamoDB::Table", {
+    StreamSpecification: { StreamViewType: "NEW_AND_OLD_IMAGES" },
     BillingMode: "PAY_PER_REQUEST",
     AttributeDefinitions: [
       { AttributeName: "memberId", AttributeType: "S" },
@@ -124,6 +126,7 @@ const resources = {
     DeletionProtectionEnabled: true,
   }, retained),
   Messages: resource("AWS::DynamoDB::Table", {
+    StreamSpecification: { StreamViewType: "NEW_AND_OLD_IMAGES" },
     BillingMode: "PAY_PER_REQUEST",
     AttributeDefinitions: [{ AttributeName: "thread", AttributeType: "S" }, { AttributeName: "entry", AttributeType: "S" }],
     KeySchema: [{ AttributeName: "thread", KeyType: "HASH" }, { AttributeName: "entry", KeyType: "RANGE" }],
@@ -132,6 +135,12 @@ const resources = {
   ChatImages: resource("AWS::S3::Bucket", {
     PublicAccessBlockConfiguration: { BlockPublicAcls: true, IgnorePublicAcls: true, BlockPublicPolicy: true, RestrictPublicBuckets: true },
     BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }] },
+  }, retained),
+  Notifications: resource("AWS::DynamoDB::Table", {
+    BillingMode:"PAY_PER_REQUEST",
+    AttributeDefinitions:[{AttributeName:"recipient",AttributeType:"S"},{AttributeName:"entry",AttributeType:"S"}],
+    KeySchema:[{AttributeName:"recipient",KeyType:"HASH"},{AttributeName:"entry",KeyType:"RANGE"}],
+    DeletionProtectionEnabled:true,
   }, retained),
   Logs: resource("AWS::Logs::LogGroup", {
     LogGroupName: "/aws/lambda/" + stackName, RetentionInDays: 7,
@@ -146,6 +155,9 @@ const resources = {
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Query"], Resource: get("Engagement", "Arn") },
       { Effect: "Allow", Action: "dynamodb:Query", Resource: [sub("${Poems.Arn}/index/Latest"), sub("${Poems.Arn}/index/ByAuthor")] },
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query"], Resource: get("LeavesLedger", "Arn") },
+      { Effect:"Allow", Action:["dynamodb:GetItem","dynamodb:PutItem","dynamodb:Query","dynamodb:UpdateItem"], Resource:get("Notifications","Arn") },
+      { Effect:"Allow", Action:["dynamodb:DescribeStream","dynamodb:GetRecords","dynamodb:GetShardIterator"], Resource:[get("Messages","StreamArn"),get("Engagement","StreamArn"),get("LeavesLedger","StreamArn")] },
+      { Effect:"Allow", Action:"dynamodb:ListStreams", Resource:"*" },
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:Query", "dynamodb:ConditionCheckItem"], Resource: get("Messages", "Arn") },
       { Effect: "Allow", Action: ["s3:GetObject", "s3:PutObject"], Resource: sub("${ChatImages.Arn}/chat/*") },
       { Effect: "Allow", Action: "dynamodb:ConditionCheckItem", Resource: get("LeavesLedger", "Arn") },
@@ -157,10 +169,10 @@ const resources = {
     Role: get("Role", "Arn"),
     Runtime: "python3.13",
     Handler: "index.handler",
-    Timeout: 6,
-    Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), ORIGIN_KEY: ref("OriginKey") } },
+    Timeout: 60,
+    Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), NOTIFICATIONS_TABLE:ref("Notifications"), ORIGIN_KEY: ref("OriginKey") } },
     Code: { ZipFile: "import zlib, base64\nexec(compile(zlib.decompress(base64.b64decode('" +
-      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "account.py"].map(path =>
+      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "account.py"].map(path =>
         readFileSync(new URL(path, import.meta.url), "utf8")).join("\n"))).toString("base64") +
       "')), 'poetree.py', 'exec'))\n" },
   }),
@@ -219,6 +231,10 @@ const resources = {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
     SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/GET/leaderboard"),
   }),
+  InvokeNotifications: resource("AWS::Lambda::Permission",{
+    FunctionName:ref("Function"),Action:"lambda:InvokeFunction",Principal:"apigateway.amazonaws.com",
+    SourceArn:sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/notifications*"),
+  }),
   Cache: resource("AWS::CloudFront::CachePolicy", {
     CachePolicyConfig: {
       Name: stackName + "-no-cache", DefaultTTL: 0, MaxTTL: 1, MinTTL: 0,
@@ -266,6 +282,7 @@ for (const [name, path] of Object.entries({
   ChatIndex: "GET /chat", ReadChat: "GET /chat/{thread}", SendChat: "POST /chat/{thread}",
   CreateGroup: "POST /groups", ReadGroup: "GET /groups/{id}", UpdateGroup: "PUT /groups/{id}",
   HostCompetition: "POST /competitions", EnterCompetition: "POST /competitions/{id}/entries",
+  ReadNotifications:"GET /notifications", MarkNotificationRead:"POST /notifications/read",
   AwardCompetition: "POST /competitions/{id}/awards", CancelCompetition: "POST /competitions/{id}/cancel",
   UploadChatImage: "POST /chat/{thread}/images", ReadChatImage: "GET /chat/{thread}/images/{id}",
   UnlockStyle: "POST /account/wallet/unlocks", ApplyStyle: "PUT /account/wallet/style",
@@ -285,6 +302,12 @@ for (const [name, path] of Object.entries({
   resources[name] = resource("AWS::ApiGatewayV2::Route", {
     ApiId: ref("Api"), RouteKey: path, Target: sub("integrations/${Integration}"),
     AuthorizationType: "NONE",
+  });
+}
+for(const table of ["Messages","Engagement","LeavesLedger"]){
+  resources[table+"Notifications"] = resource("AWS::Lambda::EventSourceMapping",{
+    FunctionName:ref("Function"),EventSourceArn:get(table,"StreamArn"),
+    StartingPosition:"LATEST",BatchSize:25,BisectBatchOnFunctionError:true,
   });
 }
 const template = {

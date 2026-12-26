@@ -2044,3 +2044,31 @@ dialog #toast {
 .poet-level small {
   grid-column: 1 / -1;
 }
+.notifications-dialog {
+  width: min(94vw, 620px);
+}
+.notification-row {
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.notification-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+  gap: 5px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.notification-row.unread .notification-open {
+  background: #edf2e9;
+}
+.notification-open small {
+  color: var(--sub);
+}
+.notification-row .link {
+  margin: 8px 9px 0;
+}

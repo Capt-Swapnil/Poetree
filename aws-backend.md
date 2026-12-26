@@ -11,6 +11,7 @@ The private website preview uses the `poetree-accounts` stack in `us-east-1` for
 | Amazon API Gateway HTTP API | Checks Cognito tokens and applies request throttling |
 | AWS Lambda | Handles profiles, poems, account controls, messages and image access |
 | Amazon S3 | Private chat images with authenticated, short-lived download links |
+| DynamoDB Streams | Sends committed likes, comments, follows, messages, invitations and competition results to the notification handler |
 | Amazon DynamoDB on demand | Stores accounts, poems, engagement and the wallet ledger. Secondary indexes serve the Latest poems feed and each poet’s publications. |
 | Amazon CloudWatch Logs | Stores Lambda logs for seven days |
 | AWS CloudFormation and IAM | Deploy the stack and limit what the account function can access |
