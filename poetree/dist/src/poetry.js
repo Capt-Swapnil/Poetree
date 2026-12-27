@@ -1,4 +1,5 @@
 const poemId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+import { poemThemes, themeFields, languages } from "./discovery.js";
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 export function createPoetry({
@@ -23,7 +24,7 @@ export function createPoetry({
   let loading = false;
   let loaded = false;
   let failure = "";
-  let draft = { id: "", title: "", language: "English", body: "" };
+  let draft = { id: "", title: "", language: "English", body: "", themes: [] };
   let review = false;
   let promptText = "";
   let publishing = false;
@@ -144,6 +145,7 @@ export function createPoetry({
       <header class="poem-byline">${author(poem)}<small>${safe(poem.language)} · ${date.format(new Date(poem.createdAt))}</small></header>
       <h2 dir="auto">${button("readPoem:" + poem.id, safe(poem.title))}</h2>
       <p class="poem-excerpt" dir="auto">${safe(poem.excerpt)}</p>
+      <div class="poem-themes">${(poem.themes || []).map((tag) => "<span>" + safe(poemThemes[tag] || tag) + "</span>").join("")}</div>
       <div class="poem-actions">
         ${likeButton(poem)}
         ${button("readComments:" + poem.id, icon("MessageCircle", 17) + countText(poem.commentCount, "comment"), "outline")}
@@ -260,6 +262,7 @@ export function createPoetry({
         <div class="poem-rule"></div>
         <h1 dir="auto">${safe(poem.title)}</h1>${name}
         <p class="poem-verse" dir="auto">${safe(poem.body)}</p>
+        <div class="poem-themes">${(poem.themes || []).map((tag) => "<span>" + safe(poemThemes[tag] || tag) + "</span>").join("")}</div>
         <div class="poem-actions">
           ${likeButton(poem)}
           ${button("poemText", "Larger text", "outline")}
@@ -268,6 +271,7 @@ export function createPoetry({
           ${button("reportContent:" + encodeURIComponent(JSON.stringify({ kind: "poem", target: { id: poem.id } })), "Report poem", "link")}
           ${account()?.id !== poem.authorId ? button("walletGift:" + poem.authorId, icon("Gift", 17) + "Gift Leaves", "outline") : ""}
           ${account()?.id === poem.authorId ? button("confirmPoemDelete:" + poem.id, "Delete poem", "link") : ""}
+          ${account()?.id === poem.authorId ? button("editPoemThemes:" + poem.id, "Edit themes", "link") : ""}
         </div>
         <section class="public-comments" aria-labelledby="poem-comments-heading">
           <h2 id="poem-comments-heading">Public comments (${poem.commentCount ?? 0})</h2>
@@ -555,7 +559,9 @@ export function createPoetry({
             : `<label>Title<input name="title" maxlength="100" value="${safe(draft.title)}" required></label>
           <label>Poem<textarea name="body" rows="8" maxlength="15000" dir="auto" required></textarea></label>`
         }
-        <label>Language<input name="language" maxlength="40" value="${safe(draft.language)}" required></label>
+        <label>Language<input name="language" list="poem-languages" maxlength="40" value="${safe(draft.language)}" required></label>
+        <datalist id="poem-languages">${languages.map((label) => '<option value="' + label + '"></option>').join("")}</datalist>
+        ${themeFields(draft.themes)}
         ${error ? '<p class="account-error" role="alert">' + safe(error) + "</p>" : ""}
         <div class="poem-actions"><span>Public · Free to publish</span>
           <button class="primary">${review ? "Publish poem" : "Review poem"}</button></div>
@@ -573,14 +579,23 @@ export function createPoetry({
       title: fields.title?.value ?? draft.title,
       body: fields.body?.value ?? draft.body,
       language: fields.language?.value ?? draft.language,
+      themes: [...form.querySelectorAll('input[name="themes"]:checked')].map(
+        (input) => input.value,
+      ),
     };
-    const changed = Object.keys(next).some((key) => draft[key] !== next[key]);
+    const changed = Object.keys(next).some(
+      (key) => JSON.stringify(draft[key]) !== JSON.stringify(next[key]),
+    );
     draft = { id: changed ? "" : draft.id, ...next };
   }
 
   async function publish() {
     if (publishing) return;
     capture();
+    if (draft.themes.length > 3) {
+      drawStudio("Choose up to three themes.");
+      return;
+    }
     if (!review) {
       review = true;
       drawStudio();
@@ -604,7 +619,7 @@ export function createPoetry({
       poems = [poem, ...poems.filter((item) => item.id !== poem.id)];
       loaded = true;
       failure = "";
-      draft = { id: "", title: "", language: "English", body: "" };
+      draft = { id: "", title: "", language: "English", body: "", themes: [] };
       if (form.isConnected && panel.open) panel.close();
       goHome();
       await refreshProgress();
@@ -618,6 +633,53 @@ export function createPoetry({
     }
   }
 
+  async function editThemes(id) {
+    if (!account()) return accountMenu();
+    try {
+      const { poem } = await request(publicationPath(id));
+      if (poem.authorId !== account().id) return;
+      show(
+        "Edit poem themes",
+        '<form id="poem-themes" class="form" data-id="' +
+          id +
+          '">' +
+          themeFields(poem.themes || []) +
+          '<p class="account-error" role="alert" hidden></p><button type="submit" class="primary">Save themes</button></form>',
+        "writer",
+      );
+    } catch (error) {
+      toast(error.message);
+    }
+  }
+  async function saveThemes(form) {
+    const themes = [...form.querySelectorAll('input[name="themes"]:checked')].map(
+      (input) => input.value,
+    );
+    const label = form.querySelector('[role="alert"]');
+    if (themes.length > 3) {
+      label.hidden = false;
+      label.textContent = "Choose up to three themes.";
+      return;
+    }
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      const result = await request(publicationPath(form.dataset.id) + "/themes", {
+        method: "PUT",
+        authenticated: true,
+        body: { themes },
+      });
+      changeCounts(form.dataset.id, { themes: result.themes });
+      if (form.isConnected) await open(form.dataset.id);
+    } catch (error) {
+      if (form.isConnected) {
+        label.hidden = false;
+        label.textContent = error.message;
+      }
+    } finally {
+      submit.disabled = false;
+    }
+  }
   async function deletePoem(id) {
     try {
       await request(publicationPath(id), { method: "DELETE", authenticated: true });
@@ -666,6 +728,7 @@ export function createPoetry({
   }
 
   const actions = {
+    editPoemThemes: editThemes,
     liveLeaderboard: () => leaderboard(),
     moreRanking: () => leaderboard(true),
     followingPoems: () => {
@@ -718,6 +781,7 @@ export function createPoetry({
     publish,
     postComment,
     capture,
+    saveThemes,
     open,
     openProfile,
     actions,

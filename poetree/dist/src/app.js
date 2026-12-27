@@ -13,6 +13,7 @@ import { createPoetry } from "./poetry.js";
 import { createWallet } from "./wallet.js";
 import { createChat } from "./chat.js";
 import { createModeration } from "./moderation.js";
+import { createDiscovery } from "./discovery.js";
 import { createCompetitions } from "./competitions.js";
 import { createNotifications } from "./notifications.js";
 import {
@@ -230,7 +231,7 @@ function render() {
     $("#feed").innerHTML = `<header class="reading-room-header">
       ${row("<h1>" + (page === "Explore" ? "Explore" : "Your reading room") + "</h1>", button("write:Poem", icon("Feather", 17) + "Write a poem", "primary"))}
       ${page === "Explore" ? "<p>Newest poems first</p>" : '<div class="tabs">' + button("latestPoems", "Latest poems", "on") + button("followingPoems", "Following") + button("communityDemo", "Community demo") + "</div>"}
-    </header>${setup()}${poetry.feedHTML(page === "Explore")}`;
+    </header>${setup()}${page === "Explore" ? discovery.html() : poetry.feedHTML(false)}`;
     document.title = "Poetree · " + page;
     return;
   }
@@ -732,6 +733,7 @@ function navigate(where, refreshLive = true) {
     order = "Latest";
   }
   query = "";
+  if (where === "Explore" && hasBackend) discovery.reset();
   page = where;
   render();
   if (["Home", "Explore"].includes(where) && refreshLive && hasBackend) void poetry.load();
@@ -747,6 +749,7 @@ function run(act) {
   if (Object.hasOwn(liveCompetitions.actions, a)) return liveCompetitions.actions[a](v);
   if (Object.hasOwn(liveNotifications.actions, a)) return liveNotifications.actions[a](v);
   if (Object.hasOwn(moderation.actions, a)) return moderation.actions[a](v);
+  if (Object.hasOwn(discovery.actions, a)) return discovery.actions[a](v);
   switch (a) {
     case "latestPoems":
       homeSection = "latest";
@@ -827,6 +830,7 @@ function run(act) {
       );
       return $("#lookup input").focus();
     case "clear":
+      if (hasBackend) return discovery.actions.clearAwsSearch();
       return navigate("Explore");
     case "filter":
       return show(
@@ -1067,6 +1071,7 @@ document.addEventListener("submit", (e) => {
     case "lookup":
     case "search":
       query = f.id === "lookup" ? get("term") : $("#search input").value.trim();
+      if (hasBackend) return discovery.start(query);
       page = "Explore";
       window.scrollTo(0, 0);
       break;
@@ -1138,6 +1143,10 @@ document.addEventListener("submit", (e) => {
     }
     case "poem-studio":
       return poetry.publish();
+    case "poem-themes":
+      return poetry.saveThemes(f);
+    case "aws-search":
+      return discovery.submit(f);
     case "poem-comment":
       return poetry.postComment(f.dataset.id);
     case "send-leaves":
@@ -1164,7 +1173,9 @@ document.addEventListener("submit", (e) => {
   panel.close();
   update();
 });
-panel.addEventListener("change", async (e) => {
+document.addEventListener("change", async (e) => {
+  if (e.target.form?.id === "aws-search" && e.target.name === "kind")
+    return discovery.changeKind(e.target.form);
   if (e.target.id === "chat-image-file") return liveChat.pick(e.target.files?.[0]);
   if (e.target.matches("#publish select")) return updateFields();
   const file = e.target.files?.[0];
@@ -1282,7 +1293,23 @@ const moderation = createModeration({
   accountMenu: () => run("account"),
   verifyCountry: countryCheck,
 });
-panel.addEventListener("input", (event) => {
+const discovery = createDiscovery({
+  request,
+  button,
+  safe,
+  redraw: render,
+  account: () => account,
+  poetry,
+  reveal: (q) => {
+    query = q;
+    page = "Explore";
+    panel.close();
+    window.scrollTo(0, 0);
+    render();
+  },
+});
+document.addEventListener("input", (event) => {
+  if (event.target.form?.id === "aws-search") discovery.capture(event.target.form);
   if (event.target.form?.id === "poem-studio") poetry.capture();
 });
 render();

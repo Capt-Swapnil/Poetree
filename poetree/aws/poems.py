@@ -20,6 +20,7 @@ def engagement_counts(item):
 def poem_fields(item, full=False):
     fields = ("id", "authorId", "authorName", "title", "language", "createdAt", "excerpt")
     result = {key: item[key] for key in fields}
+    result["themes"] = item.get("themes", [])
     if full:
         result["body"] = item["body"]
     result.update(engagement_counts(item))
@@ -42,6 +43,32 @@ def decode_cursor(token):
 
 def poem_request(event, accounts, poems, reply, claims=None):
     route = event["requestContext"]["routeKey"]
+    if route == "PUT /poems/{id}/themes":
+        poem_id = (event.get("pathParameters") or {}).get("id", "")
+        try:
+            if not POEM_ID.fullmatch(poem_id) or len(event.get("body") or "") > 1000:
+                raise ValueError()
+            themes = valid_themes(json.loads(event.get("body") or "{}")["themes"])
+        except (ValueError, TypeError, KeyError):
+            return reply(400, error="Choose up to three poem themes.")
+        previous = poems.get_item(Key={"id": poem_id}, ConsistentRead=True).get("Item")
+        if not previous or previous["authorId"] != claims["sub"] or previous.get("hidden"):
+            return reply(404, error="Poem unavailable.")
+        updated = {**previous, "themes": themes}
+        serializer = TypeSerializer()
+        typed = lambda fields: {key: serializer.serialize(value) for key, value in fields.items()}
+        try:
+            transaction_client.transact_write_items(TransactItems=[
+                {"Update": {"TableName": poems.name, "Key": typed({"id": poem_id}),
+                    "UpdateExpression": "SET #themes = :themes", "ConditionExpression": "authorId = :owner AND (attribute_not_exists(#hidden) OR #hidden = :no)",
+                    "ExpressionAttributeNames": {"#hidden": "hidden", "#themes": "themes"}, "ExpressionAttributeValues": typed({":themes": themes, ":owner": claims["sub"], ":no": False})}},
+                {"Put": {"TableName": messages.name, "Item": typed(search_document("poems", updated))}},
+            ])
+        except ClientError as error:
+            if error.response["Error"]["Code"] != "TransactionCanceledException":
+                raise
+            return reply(409, error="This poem changed. Refresh and try again.")
+        return reply(200, themes=themes)
     if route == "GET /poems":
         options = {
             "IndexName": "Latest",
@@ -93,6 +120,7 @@ def poem_request(event, accounts, poems, reply, claims=None):
                 "ExpressionAttributeValues":typed({":owner":claims["sub"],":count":count,":no":False})}}]
             if count:
                 actions.append({"Delete":{"TableName":messages.name,"Key":typed(ranking_key(poem_id,count))}})
+            actions.append({"Delete":{"TableName":messages.name,"Key":typed({"thread":"SEARCH#POEMS","entry":previous["chronology"]})}})
             try:
                 transaction_client.transact_write_items(TransactItems=actions)
                 return reply(200,deleted=True)
@@ -114,6 +142,7 @@ def poem_request(event, accounts, poems, reply, claims=None):
         title = payload["title"].strip()
         body = payload["body"].replace("\r\n", "\n").replace("\r", "\n")
         language = payload["language"].strip()
+        themes = valid_themes(payload.get("themes", []))
         if not POEM_ID.fullmatch(poem_id) or not 1 <= len(title) <= 100 or not body.strip() or len(body) > 15000:
             raise ValueError()
         if not 1 <= len(language) <= 40:
@@ -128,12 +157,13 @@ def poem_request(event, accounts, poems, reply, claims=None):
     item = {
         "id": poem_id, "feed": "public", "chronology": now + "#" + poem_id, "createdAt": now,
         "authorId": claims["sub"], "authorName": profile.get("name") or "Poetree member",
-        "title": title, "body": body, "language": language, "excerpt": excerpt,
+        "title": title, "body": body, "language": language, "excerpt": excerpt, "themes": themes,
     }
     serializer = TypeSerializer()
     typed = lambda fields: {k:serializer.serialize(v) for k,v in fields.items()}
     try:
         transaction_client.transact_write_items(TransactItems=[
+            {"Put":{"TableName":messages.name,"Item":typed(search_document("poems",item))}},
             {"Put":{"TableName":poems.name,"Item":typed(item),"ConditionExpression":"attribute_not_exists(id)"}},
             {"Put":{"TableName":engagement.name,"Item":typed({"poemId":poem_id,"entry":"PUBLISH#"+claims["sub"]}),
                     "ConditionExpression":"attribute_not_exists(#e)","ExpressionAttributeNames":{"#e":"entry"}}},
@@ -147,7 +177,7 @@ def poem_request(event, accounts, poems, reply, claims=None):
         existing = poems.get_item(Key={"id": poem_id}, ConsistentRead=True).get("Item") or {}
         if existing.get("hidden"):
             return reply(409, error="This publication is unavailable.")
-        if not all(existing.get(key) == item[key] for key in ("authorId", "title", "body", "language")):
+        if not all(existing.get(key) == item[key] for key in ("authorId", "title", "body", "language")) or existing.get("themes", []) != themes:
             return reply(409, error="Couldn’t reuse this publication request. Review the poem and try again.")
         return reply(200, poem=poem_fields(existing, full=True))
     return reply(201, poem=poem_fields(item, full=True))

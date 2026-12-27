@@ -57,6 +57,8 @@ def handler(event, _context):
         return response(403, error="Use the Poetree account endpoint.")
     context = event["requestContext"]
     route = context["routeKey"]
+    if route == "GET /search":
+        return search_request(event, response)
     if route == "GET /leaderboard":
         return leaderboard(event, response)
     if route in ("GET /poems", "GET /poems/{id}"):
@@ -104,7 +106,7 @@ def handler(event, _context):
     claims = context.get("authorizer", {}).get("jwt", {}).get("claims", {})
     if claims.get("token_use") != "id" or str(claims.get("email_verified")).lower() != "true" or not claims.get("sub"):
         return response(403, error="Sign in with a confirmed email.")
-    if route in ("POST /poems", "DELETE /poems/{id}"):
+    if route in ("POST /poems", "DELETE /poems/{id}", "PUT /poems/{id}/themes"):
         return poem_request(event, table, poems, response, claims)
     if route in ("GET /poems/{id}/like", "PUT /poems/{id}/like", "POST /poems/{id}/comments"):
         return engage_request(event, table, poems, engagement, response, claims)
@@ -175,6 +177,8 @@ def handler(event, _context):
         except ClientError as error:
             if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
                 raise
+        public_profile = table.get_item(Key=key, ConsistentRead=True).get("Item", {})
+        messages.put_item(Item=search_document("poets", public_profile))
         return account()
 
     if route == "PUT /account/profile":
@@ -185,14 +189,20 @@ def handler(event, _context):
                 or not isinstance(bio, str) or len(bio) > 240 or not valid_photo(photo)):
             return response(400, error="Check the pen name, bio length, and photo size.")
         try:
-            table.update_item(
-                Key=key, UpdateExpression="SET #name = :name, bio = :bio, photo = :photo, setup = :done",
-                ExpressionAttributeNames={"#name": "name"},
-                ExpressionAttributeValues={":name": name.strip(), ":bio": bio.strip(), ":photo": photo, ":done": True},
-                ConditionExpression="attribute_exists(verifiedAt)",
-            )
+            current = table.get_item(Key=key, ConsistentRead=True).get("Item", {})
+            document = search_document("poets", {**current, "id": claims["sub"], "name": name.strip(), "bio": bio.strip()})
+            if not document:
+                return response(409, error="Verify your country first.")
+            serializer = TypeSerializer()
+            typed = lambda values: {k: serializer.serialize(v) for k, v in values.items()}
+            transaction_client.transact_write_items(TransactItems=[
+                {"Update": {"TableName": table.name, "Key": typed(key), "UpdateExpression": "SET #name = :name, bio = :bio, photo = :photo, setup = :done",
+                    "ExpressionAttributeNames": {"#name": "name"}, "ExpressionAttributeValues": typed({":name": name.strip(), ":bio": bio.strip(), ":photo": photo, ":done": True}),
+                    "ConditionExpression": "attribute_exists(verifiedAt)"}},
+                {"Put": {"TableName": messages.name, "Item": typed(document)}},
+            ])
         except ClientError as error:
-            if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            if error.response["Error"]["Code"] in ("ConditionalCheckFailedException", "TransactionCanceledException"):
                 return response(409, error="Verify your country first.")
             raise
         return account()

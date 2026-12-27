@@ -2120,3 +2120,97 @@ dialog #toast {
 .moderation-error {
   color: var(--error);
 }
+.search-controls {
+  padding: 24px;
+  margin-bottom: 20px;
+}
+.search-controls h2 {
+  margin-top: 0;
+}
+.search-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.search-controls input,
+.search-controls select {
+  min-width: 0;
+}
+.search-status {
+  padding: 8px 4px 18px;
+  color: var(--sub);
+}
+.theme-browser {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.theme-browser summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.theme-browser nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding-top: 12px;
+}
+.theme-browser nav button {
+  width: auto;
+  min-height: 36px;
+  padding: 4px 0;
+  display: inline-flex;
+}
+.theme-picker {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+}
+.theme-picker legend {
+  font-weight: 600;
+  font-size: 14px;
+  padding-inline: 6px;
+}
+.theme-picker > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+.theme-picker label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+  font-size: 15px;
+}
+.theme-picker input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--green);
+}
+.poem-themes {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.poem-themes span {
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: var(--soft);
+  color: var(--green);
+  font-size: 14px;
+}
+.poet-search-result p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 580px) {
+  .search-controls {
+    padding: 18px;
+  }
+  .search-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -150,7 +150,7 @@ const resources = {
       Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" }, Action: "sts:AssumeRole",
     }] },
     Policies: [{ PolicyName: "AccountStorageAndLogs", PolicyDocument: { Version: "2012-10-17", Statement: [
-      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"], Resource: get("Accounts", "Arn") },
+      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:BatchGetItem", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"], Resource: get("Accounts", "Arn") },
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:UpdateItem", "dynamodb:BatchGetItem", "dynamodb:ConditionCheckItem"], Resource: get("Poems", "Arn") },
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Query", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"], Resource: get("Engagement", "Arn") },
       { Effect: "Allow", Action: "dynamodb:Query", Resource: [sub("${Poems.Arn}/index/Latest"), sub("${Poems.Arn}/index/ByAuthor")] },
@@ -172,7 +172,7 @@ const resources = {
     Timeout: 60,
     Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), NOTIFICATIONS_TABLE:ref("Notifications"), ORIGIN_KEY: ref("OriginKey") } },
     Code: { ZipFile: "import zlib, base64\nexec(compile(zlib.decompress(base64.b64decode('" +
-      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "moderation.py", "account.py"].map(path =>
+      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "moderation.py", "search.py", "account.py"].map(path =>
         readFileSync(new URL(path, import.meta.url), "utf8")).join("\n"))).toString("base64") +
       "')), 'poetree.py', 'exec'))\n" },
   }),
@@ -231,6 +231,10 @@ const resources = {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
     SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/POST/reports"),
   }),
+  InvokeSearch: resource("AWS::Lambda::Permission", {
+    FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
+    SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/GET/search"),
+  }),
   InvokeModeration: resource("AWS::Lambda::Permission", {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
     SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/admin/reports*"),
@@ -262,7 +266,7 @@ const resources = {
     OriginRequestPolicyConfig: {
       Name: stackName + "-account-location",
       CookiesConfig: { CookieBehavior: "none" },
-      QueryStringsConfig: { QueryStringBehavior: "whitelist", QueryStrings: ["cursor", "status", "roomCursor"] },
+      QueryStringsConfig: { QueryStringBehavior: "whitelist", QueryStrings: ["cursor", "status", "roomCursor", "kind", "q", "language", "theme"] },
       HeadersConfig: { HeaderBehavior: "whitelist",
         Headers: ["CloudFront-Viewer-Country", "Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers"] },
     },
@@ -288,6 +292,7 @@ const resources = {
 for (const [name, path] of Object.entries({
   ReadAccount: "GET /account", VerifyCountry: "POST /account/country", SaveProfile: "PUT /account/profile",
   PublishPoem: "POST /poems", DeletePoem: "DELETE /poems/{id}",
+  EditPoemThemes: "PUT /poems/{id}/themes",
   GetLike: "GET /poems/{id}/like", SetLike: "PUT /poems/{id}/like", AddComment: "POST /poems/{id}/comments",
   ReadWallet: "GET /account/wallet", SendGift: "POST /account/wallet/gifts",
   ReadRelationship: "GET /relationships/{id}", WriteRelationship: "PUT /relationships/{id}",
@@ -315,6 +320,7 @@ for (const [name, path] of Object.entries({
   ListCompetitions: "GET /competitions", ReadCompetition: "GET /competitions/{id}",
   CompetitionEntries: "GET /competitions/{id}/entries",
   ReadLeaderboard: "GET /leaderboard",
+  SearchPublic: "GET /search",
 })) {
   resources[name] = resource("AWS::ApiGatewayV2::Route", {
     ApiId: ref("Api"), RouteKey: path, Target: sub("integrations/${Integration}"),
