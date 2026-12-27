@@ -50,12 +50,16 @@ def notification_stream(event, _context):
         if not recipient or recipient==actor:
             return
         try:
-            notifications.put_item(Item={"recipient":recipient,"entry":stamp+"#"+event_id,
+            item = {"recipient":recipient,"entry":stamp+"#"+event_id,
                 "actorId":actor,"actorName":name(actor),"kind":kind,"label":label,
-                "target":target,"createdAt":stamp,"read":False},
-                ConditionExpression="attribute_not_exists(#entry)",ExpressionAttributeNames={"#entry":"entry"})
+                "target":target,"createdAt":stamp,"read":False}
+            transaction_client.transact_write_items(TransactItems=[active_condition(recipient), active_condition(actor),
+                {"Put": {"TableName": notifications.name, "Item": typed_values(item),
+                    "ConditionExpression": "attribute_not_exists(#entry)", "ExpressionAttributeNames": {"#entry": "entry"}}}])
         except ClientError as error:
-            if error.response["Error"]["Code"]!="ConditionalCheckFailedException":
+            cancelled = error.response["Error"]["Code"] == "TransactionCanceledException"
+            conditional = any(reason.get("Code") == "ConditionalCheckFailed" for reason in error.response.get("CancellationReasons", []))
+            if not (cancelled and conditional):
                 raise
     def create_job(item):
         try:
