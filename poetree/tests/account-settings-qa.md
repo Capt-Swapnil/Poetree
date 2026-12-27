@@ -18,4 +18,3 @@ Verified against the live AWS stack using disposable test accounts on 2026-12-27
 Email delivery to the temporary inbox was not confirmed. The remaining email acceptance check is to receive the real code, reject an incorrect code, verify the correct code, and confirm login with the new email, rejection of the old email, unchanged account identity, and sign-out of older sessions. Do not substitute an administrator-set verified attribute for this check.
 
 Local validation: `node --test` (4 tests) and `python -m unittest discover -s tests -p 'test_*.py'` (43 tests).
-
