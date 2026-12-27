@@ -19,6 +19,8 @@ def social_state(first, second):
 def contact_blocked(first, second):
     if first == second:
         return False
+    if account_unavailable(table.get_item(Key={"id": second}, ConsistentRead=True).get("Item", {})):
+        return True
     state = social_state(first, second)
     return state["blocked"] or state["blockedByOther"]
 
@@ -100,8 +102,13 @@ def social_request(event, member, reply):
             else:
                 actions.append({"Update": {"TableName": table.name, "Key": typed({"id": member}),
                     "UpdateExpression": expression, "ExpressionAttributeNames": {"#filter": field},
+                    "ConditionExpression": "attribute_exists(verifiedAt)",
                     "ExpressionAttributeValues": typed({":filter": {target}})}})
         try:
+            if not any("Update" in action and action["Update"]["TableName"] == table.name and action["Update"]["Key"]["id"]["S"] == member for action in actions):
+                actions.append(active_condition(member))
+            if not any("Update" in action and action["Update"]["TableName"] == table.name and action["Update"]["Key"]["id"]["S"] == target for action in actions):
+                actions.append(active_condition(target))
             transaction_client.transact_write_items(TransactItems=actions)
             return reply(200, **social_state(member, target))
         except ClientError as error:

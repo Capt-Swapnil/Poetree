@@ -29,6 +29,7 @@ def group_request(event, member, reply):
                        "thread": "U#" + member, "entry": "G#" + group_id, "groupId": group_id,
                    })}}]
         try:
+            actions.append(active_condition(member))
             transaction_client.transact_write_items(TransactItems=actions)
         except ClientError as error:
             if error.response["Error"]["Code"] != "TransactionCanceledException":
@@ -43,7 +44,7 @@ def group_request(event, member, reply):
 
     for attempt in range(4):
         group = group_item(group_id)
-        if not group:
+        if not group or group.get("closed"):
             return reply(404, error="Group unavailable.")
         members = set(group.get("members", ()))
         invited = set(group.get("invited", ()))
@@ -67,6 +68,8 @@ def group_request(event, member, reply):
                 return reply(403, error="This poet can’t be invited.")
             if target in invited:
                 return reply(200, saved=True)
+            if not contact_permission(member, recipient, "groupInvites"):
+                return reply(403, error="This poet is not accepting group invitations from you.")
             if len(members | invited) >= 50:
                 return reply(409, error="This group has reached its 50-person limit.")
             invited.add(target)
@@ -112,6 +115,9 @@ def group_request(event, member, reply):
             actions.append({"Delete": {"TableName": messages.name, "Key": typed(index_key)}})
         if check:
             actions.append(check)
+        if action == "invite":
+            actions.append(recipient_condition(target, recipient, member, "groupInvites"))
+        actions.append(active_condition(member))
         try:
             transaction_client.transact_write_items(TransactItems=actions)
             return reply(200, saved=True)

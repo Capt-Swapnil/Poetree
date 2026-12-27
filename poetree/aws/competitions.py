@@ -94,7 +94,7 @@ def competition_request(event, member, reply):
                 "state": "open", "createdAt": now, "directory": "C#" + now + "#" + contest_id, "entryCount": 0}
         directory = {**item, "thread": "COMPETITIONS", "entry": item["directory"]}
         debit = {"Update": {"TableName": table.name, "Key": typed({"id": member}),
-            "UpdateExpression": "ADD #balance :debit", "ConditionExpression": "#balance >= :cost",
+            "UpdateExpression": "ADD #balance :debit", "ConditionExpression": "attribute_exists(verifiedAt) AND #balance >= :cost",
             "ExpressionAttributeNames": {"#balance": "leaves"},
             "ExpressionAttributeValues": typed({":debit": -(HOST_FEE+prize), ":cost": HOST_FEE+prize})}}
         if not transact([put(item, True), put(directory, True), debit,
@@ -150,12 +150,12 @@ def competition_request(event, member, reply):
                 "ExpressionAttributeNames": {"#s": "state"},
                 "ExpressionAttributeValues": typed({":one": 1, ":open": "open", ":now": now})}})
         xp = {"Update":{"TableName":table.name,"Key":typed({"id":member}),
-                        "UpdateExpression":"ADD xp :xp","ExpressionAttributeValues":typed({":xp":20})}}
+                        "UpdateExpression":"ADD xp :xp","ConditionExpression":"attribute_exists(verifiedAt)","ExpressionAttributeValues":typed({":xp":20})}}
         visible_poem = {"ConditionCheck": {"TableName": poems.name, "Key": typed({"id": poem_id}),
             "ConditionExpression": "attribute_exists(id) AND (attribute_not_exists(#hidden) OR #hidden = :no)",
             "ExpressionAttributeNames": {"#hidden": "hidden"},
             "ExpressionAttributeValues": typed({":no": False})}}
-        if not transact([put(entry, True), *updates, xp, visible_poem]):
+        if not transact([put(entry, True), *updates, xp, visible_poem, active_condition(item["hostId"])]):
             return reply(409, error="Entries are closed or this entry was already submitted.")
         return reply(201, submitted=True)
 
@@ -170,7 +170,7 @@ def competition_request(event, member, reply):
         state = state_condition()
         state["ExpressionAttributeValues"][":done"] = serializer.serialize("cancelled")
         refund = {"Update": {"TableName": table.name, "Key": typed({"id": member}),
-            "UpdateExpression": "ADD #b :pool", "ExpressionAttributeNames": {"#b": "leaves"},
+            "UpdateExpression": "ADD #b :pool", "ConditionExpression":"attribute_exists(verifiedAt)", "ExpressionAttributeNames": {"#b": "leaves"},
             "ExpressionAttributeValues": typed({":pool": int(item["prize"])})}}
         if not transact([{"Update": state}, put({**updated, "thread": "COMPETITIONS", "entry": item["directory"]}),
                          refund, history(member, "Prize pool refunded: " + item["name"], int(item["prize"]), "refund")]):
@@ -188,6 +188,7 @@ def competition_request(event, member, reply):
     if item["state"] != "open":
         return reply(200, saved=True) if item.get("winners") == winners else reply(409, error="This competition is already final.")
     actions = []
+    actions.append(active_condition(member))
     for winner in winners:
         entry = contests.get_item(Key={"thread":key["thread"], "entry":"E#"+winner["authorId"]}, ConsistentRead=True).get("Item")
         if not entry:

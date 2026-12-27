@@ -8,7 +8,9 @@ import {
   request,
   signOut,
   startAuth,
+  settingsReturn,
 } from "./auth.js";
+import { createAccountSettings, accountNotice } from "./account-settings.js";
 import { createPoetry } from "./poetry.js";
 import { createWallet } from "./wallet.js";
 import { createChat } from "./chat.js";
@@ -522,22 +524,7 @@ function profile(i) {
   );
 }
 function settings() {
-  if (hasBackend && account)
-    return show(
-      "Settings",
-      button("edit", "Edit profile", "list") +
-        ["ignoredUsers", "blockedUsers"]
-          .map(
-            (key) =>
-              "<h3>" +
-              (key === "ignoredUsers" ? "Ignored poets" : "Blocked poets") +
-              "</h3>" +
-              ((account[key] || [])
-                .map((id) => button("publicProfile:" + id, "View poet and manage controls", "list"))
-                .join("") || "<p>None</p>"),
-          )
-          .join(""),
-    );
+  if (hasBackend) return accountSettings.open();
   show(
     "Settings",
     button("edit", icon("UserRound") + "Edit profile", "list") +
@@ -750,6 +737,7 @@ function run(act) {
   if (Object.hasOwn(liveNotifications.actions, a)) return liveNotifications.actions[a](v);
   if (Object.hasOwn(moderation.actions, a)) return moderation.actions[a](v);
   if (Object.hasOwn(discovery.actions, a)) return discovery.actions[a](v);
+  if (Object.hasOwn(accountSettings.actions, a)) return accountSettings.actions[a](v);
   switch (a) {
     case "latestPoems":
       homeSection = "latest";
@@ -1147,6 +1135,16 @@ document.addEventListener("submit", (e) => {
       return poetry.saveThemes(f);
     case "aws-search":
       return discovery.submit(f);
+    case "account-preferences":
+      return accountSettings.save(f);
+    case "account-password":
+      return accountSettings.security(f, "password");
+    case "account-email":
+      return accountSettings.security(f, "email");
+    case "account-email-code":
+      return accountSettings.security(f, "code");
+    case "account-delete":
+      return accountSettings.deleteAccount(f);
     case "poem-comment":
       return poetry.postComment(f.dataset.id);
     case "send-leaves":
@@ -1308,6 +1306,21 @@ const discovery = createDiscovery({
     render();
   },
 });
+const accountSettings = createAccountSettings({
+  request,
+  button,
+  safe,
+  show,
+  panel,
+  account: () => account,
+  accountMenu: () => run("account"),
+  onDeleted: () => {
+    localStorage.removeItem(key);
+    account = null;
+    key = demoKey;
+    state = initial();
+  },
+});
 document.addEventListener("input", (event) => {
   if (event.target.form?.id === "aws-search") discovery.capture(event.target.form);
   if (event.target.form?.id === "poem-studio") poetry.capture();
@@ -1324,5 +1337,14 @@ function shared() {
 }
 window.addEventListener("hashchange", shared);
 void loadAccount().then(() => {
+  const notice = accountNotice();
+  if (notice) {
+    show("Account update", "<p>" + safe(notice) + "</p>" + button("login", "Sign in", "primary"));
+    return;
+  }
+  if (settingsReturn() && account) {
+    void accountSettings.open();
+    return;
+  }
   if (!panel.open) shared();
 });

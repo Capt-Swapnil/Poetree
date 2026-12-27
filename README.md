@@ -1,6 +1,6 @@
 # Poetree
 
-Poetree is a literary community for sharing poems, stories and conversations. AWS-backed discovery searches poems and public poet profiles, with language and author-selected theme filters for poems.
+Poetree is a literary community for sharing poems, stories and conversations. AWS-backed discovery searches poems and public poet profiles, with language and author-selected theme filters for poems. Account settings manages profiles, passwords, verified email changes, messaging privacy and permanent account deletion.
 
 - [Private website preview](https://poetree-reading-room.muddyverbena8.chatgpt.site)
 - [Editable account designs and prototype](https://www.figma.com/design/Ln2FkWplrJ6RVYQOXOGUBI/captain-swapnil?node-id=3-22)

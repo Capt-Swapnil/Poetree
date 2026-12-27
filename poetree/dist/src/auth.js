@@ -6,6 +6,8 @@ try {
 }
 
 const sessionKey = "poetree.account.session";
+const accessKey = "poetree.account.access";
+const reauthKey = "poetree.account.reauth";
 const flowKey = "poetree.account.flow";
 const randomValue = () => base64Url(crypto.getRandomValues(new Uint8Array(32)));
 const base64Url = (bytes) =>
@@ -19,6 +21,16 @@ export const hasBackend = Boolean(config);
 
 export async function startAuth(mode) {
   if (!config) throw new Error("The account service has not been configured for this preview.");
+  if (mode === "login" && sessionStorage.getItem(reauthKey) === "needed")
+    return startAuth("reauth");
+  if (mode === "reauth") {
+    sessionStorage.setItem(reauthKey, "begin");
+    clearSession();
+    const logout = new URL("/logout", config.loginOrigin);
+    logout.search = new URLSearchParams({ client_id: config.clientId, logout_uri: callback() });
+    location.assign(logout);
+    return;
+  }
   const verifier = randomValue();
   const state = randomValue();
   const challenge = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
@@ -28,7 +40,7 @@ export async function startAuth(mode) {
     client_id: config.clientId,
     redirect_uri: callback(),
     response_type: "code",
-    scope: "openid email",
+    scope: "openid email aws.cognito.signin.user.admin",
     state,
     code_challenge: base64Url(new Uint8Array(challenge)),
     code_challenge_method: "S256",
@@ -38,6 +50,10 @@ export async function startAuth(mode) {
 
 export async function finishAuth() {
   const url = new URL(location.href);
+  if (sessionStorage.getItem(reauthKey) === "begin" && !url.searchParams.has("code")) {
+    sessionStorage.setItem(reauthKey, "flow");
+    return startAuth("login");
+  }
   if (!url.searchParams.has("code") && !url.searchParams.has("error")) return;
   const code = url.searchParams.get("code");
   const saved = JSON.parse(sessionStorage.getItem(flowKey) || "null");
@@ -60,9 +76,55 @@ export async function finishAuth() {
     cache: "no-store",
   });
   if (!result.ok) throw new Error("Your sign-in has expired. Start again from Poetree.");
-  const { id_token: idToken } = await result.json();
+  const { id_token: idToken, access_token: accessToken } = await result.json();
   if (!idToken) throw new Error("Cognito did not return an account session.");
   sessionStorage.setItem(sessionKey, idToken);
+  if (accessToken) sessionStorage.setItem(accessKey, accessToken);
+  if (sessionStorage.getItem(reauthKey) === "flow") sessionStorage.setItem(reauthKey, "return");
+}
+
+export function settingsReturn() {
+  if (sessionStorage.getItem(reauthKey) !== "return") return false;
+  sessionStorage.removeItem(reauthKey);
+  return true;
+}
+export function clearSession() {
+  sessionStorage.removeItem(sessionKey);
+  sessionStorage.removeItem(accessKey);
+  sessionStorage.removeItem(flowKey);
+}
+export const hasSelfServiceSession = () => Boolean(sessionStorage.getItem(accessKey));
+export async function cognitoRequest(action, payload = {}) {
+  const accessToken = sessionStorage.getItem(accessKey);
+  if (!accessToken) throw Error("Sign in again to manage password and email settings.");
+  const region = new URL(config.loginOrigin).hostname.match(
+    /\.auth\.([a-z0-9-]+)\.amazoncognito\.com$/,
+  )?.[1];
+  if (!region) throw Error("The account identity service is unavailable.");
+  const response = await fetch("https://cognito-idp." + region + ".amazonaws.com/", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-amz-json-1.1",
+      "X-Amz-Target": "AWSCognitoIdentityProviderService." + action,
+    },
+    body: JSON.stringify({ ...payload, AccessToken: accessToken }),
+    cache: "no-store",
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    const type = result.__type?.split("#").at(-1);
+    const errors = {
+      NotAuthorizedException: "Check your current password or sign in again.",
+      CodeMismatchException: "That verification code did not match.",
+      ExpiredCodeException: "This verification code expired. Request another code.",
+      AliasExistsException: "That email is already associated with another account.",
+      InvalidPasswordException: "Choose a stronger password of at least 12 characters.",
+      TooManyRequestsException: "Please wait before trying again.",
+      LimitExceededException: "Please wait before requesting another verification code.",
+    };
+    throw Error(errors[type] || result.message || "The account change could not be completed.");
+  }
+  return result;
 }
 
 export async function getAccount(path = "", method = "GET", body) {
@@ -82,7 +144,8 @@ export async function request(path, { method = "GET", body, authenticated = fals
     cache: "no-store",
   });
   if (result.status === 401 && authenticated) {
-    sessionStorage.removeItem(sessionKey);
+    clearSession();
+    sessionStorage.setItem(reauthKey, "needed");
     throw new Error("Your session has expired. Sign in again to continue.");
   }
   const data = await result.json();
@@ -92,8 +155,8 @@ export async function request(path, { method = "GET", body, authenticated = fals
 }
 
 export function signOut() {
-  sessionStorage.removeItem(sessionKey);
-  sessionStorage.removeItem(flowKey);
+  clearSession();
+  sessionStorage.removeItem(reauthKey);
   const url = new URL("/logout", config.loginOrigin);
   url.search = new URLSearchParams({ client_id: config.clientId, logout_uri: callback() });
   location.assign(url);

@@ -44,6 +44,7 @@ def chat_request(event, member, reply):
     other = None
     group = None
     room = None
+    can_send, images_allowed, existing_dm = True, True, False
     if len(parts) == 2 and parts[0] == "r" and parts[1] in dict(OFFICIAL_ROOMS):
         title = dict(OFFICIAL_ROOMS)[parts[1]]
     elif len(parts) == 2 and parts[0] == "p" and POEM_ID.fullmatch(parts[1]):
@@ -59,11 +60,15 @@ def chat_request(event, member, reply):
         if not recipient.get("verifiedAt") or contact_blocked(member, other):
             return reply(403, error="Conversation unavailable.")
         title = recipient.get("name") or "Poetree member"
+        existing_dm = bool(messages.get_item(Key={"thread": "U#" + other, "entry": "D#" + member}, ConsistentRead=True).get("Item"))
+        can_send = existing_dm or contact_permission(member, recipient, "dmPolicy")
+        images_allowed = bool(privacy_settings(profile)["privateImages"] and privacy_settings(recipient)["privateImages"])
     elif len(parts) == 2 and parts[0] == "g" and POEM_ID.fullmatch(parts[1]):
         group = group_item(parts[1])
-        if not group or member not in group.get("members", ()):
+        if not group or group.get("closed") or member not in group.get("members", ()):
             return reply(403, error="Conversation unavailable.")
         title = group["name"]
+        images_allowed = bool(privacy_settings(profile)["privateImages"])
     else:
         return reply(403, error="Conversation unavailable.")
 
@@ -79,6 +84,8 @@ def chat_request(event, member, reply):
         return messages.get_item(Key=key("A#" + image_id), ConsistentRead=True).get("Item")
 
     if route == "GET /chat/{thread}/images/{id}":
+        if (other or group) and (not privacy_settings(profile)["privateImages"] or (other and not images_allowed)):
+            return reply(403, error="Private images are turned off in chat preferences.")
         item = image_item((event.get("pathParameters") or {}).get("id"))
         if not item or item.get("hidden") or not item.get("published") or not allowed(item["authorId"]):
             return reply(404, error="Image unavailable.")
@@ -100,7 +107,8 @@ def chat_request(event, member, reply):
         rows = [{"id": row["id"], "entry": row["entry"], "authorId": row["authorId"], "authorName": row["authorName"],
                  "body": row["body"], "image": row.get("image"), "createdAt": row["createdAt"]}
                 for row in result["Items"] if not row.get("hidden") and allowed(row["authorId"])]
-        return reply(200, title=title, poet=other, group=parts[1] if group else None, room=parts[1] if room else None, messages=list(reversed(rows)),
+        return reply(200, canSend=can_send, privateImagesAllowed=images_allowed if other else privacy_settings(profile)["privateImages"] if group else True,
+                     title=title, poet=other, group=parts[1] if group else None, room=parts[1] if room else None, messages=list(reversed(rows)),
                      cursor=(result.get("LastEvaluatedKey") or {}).get("entry"))
 
     try:
@@ -112,6 +120,10 @@ def chat_request(event, member, reply):
             raise ValueError()
     except (ValueError, TypeError):
         return reply(400, error="Invalid chat request.")
+    if not can_send:
+        return reply(403, error="This poet is not accepting new private conversations from you.")
+    if (route == "POST /chat/{thread}/images" or data.get("image")) and (other or group) and not images_allowed:
+        return reply(403, error="Private images are turned off in chat preferences.")
 
     if route == "POST /chat/{thread}/images":
         photo = data.get("photo")
@@ -127,7 +139,15 @@ def chat_request(event, member, reply):
         object_key = "chat/" + image_id + ".jpg"
         image_store.put_object(Bucket=os.environ["CHAT_BUCKET"], Key=object_key, Body=content,
                                ContentType="image/jpeg", ServerSideEncryption="AES256")
-        messages.put_item(Item={**key("A#" + image_id), "authorId": member, "object": object_key})
+        actions = [recipient_condition(member, profile), {"Put": {"TableName": messages.name,
+            "Item": typed_values({**key("A#" + image_id), "authorId": member, "object": object_key})}}]
+        if other:
+            actions.append(recipient_condition(other, recipient, member, None if existing_dm else "dmPolicy"))
+        try:
+            transaction_client.transact_write_items(TransactItems=actions)
+        except ClientError:
+            image_store.delete_object(Bucket=os.environ["CHAT_BUCKET"], Key=object_key)
+            return reply(409, error="Chat preferences changed. Try again.")
         return reply(201, image=image_id)
 
     message_id, body, image = data.get("id"), data.get("body", ""), data.get("image")
@@ -159,6 +179,7 @@ def chat_request(event, member, reply):
     actions = [{"Put": {"TableName": messages.name, "Item": typed(item),
                        "ConditionExpression": "attribute_not_exists(#entry)",
                        "ExpressionAttributeNames": {"#entry": "entry"}}} for item in (message, receipt)]
+    actions.append(recipient_condition(member, profile))
     if group:
         actions.append({"ConditionCheck": {"TableName": messages.name, "Key": typed(key("META")),
             "ConditionExpression": "contains(members, :member)", "ExpressionAttributeValues": typed({":member": member})}})
@@ -172,6 +193,7 @@ def chat_request(event, member, reply):
             "ExpressionAttributeNames": {"#hidden": "hidden"},
             "ExpressionAttributeValues": typed({":yes": True, ":message": message_id, ":no": False})}})
     if other:
+        actions.append(recipient_condition(other, recipient, member, None if existing_dm else "dmPolicy"))
         for owner, poet, name in [(member, other, title), (other, member, profile.get("name") or "Poetree member")]:
             actions.append({"Put": {"TableName": messages.name, "Item": typed({
                 "thread": "U#" + owner, "entry": "D#" + poet, "conversation": thread, "poet": poet, "name": name,

@@ -20,11 +20,12 @@ transaction_client = boto3.client("dynamodb")
 notifications = database.Table(os.environ["NOTIFICATIONS_TABLE"])
 messages = database.Table(os.environ["CHAT_TABLE"])
 image_store = boto3.client("s3")
+cognito = boto3.client("cognito-idp")
 
 
-def response(status, **payload):
+def response(status_code, **payload):
     return {
-        "statusCode": status,
+        "statusCode": status_code,
         "headers": {"cache-control": "no-store", "content-type": "application/json",
                     "x-content-type-options": "nosniff"},
         "body": json.dumps(payload),
@@ -106,6 +107,15 @@ def handler(event, _context):
     claims = context.get("authorizer", {}).get("jwt", {}).get("claims", {})
     if claims.get("token_use") != "id" or str(claims.get("email_verified")).lower() != "true" or not claims.get("sub"):
         return response(403, error="Sign in with a confirmed email.")
+    session_profile = table.get_item(Key={"id": claims["sub"]}, ConsistentRead=True).get("Item", {})
+    if route == "GET /account/deletion":
+        return settings_request(event, claims, session_profile, response)
+    if account_unavailable(session_profile):
+        return response(401, error="This account is unavailable.")
+    if session_profile.get("sessionValidAfter") is not None and (int(claims.get("iat", 0)) <= int(session_profile["sessionValidAfter"]) or int(claims.get("auth_time", 0)) <= int(session_profile["sessionValidAfter"])):
+        return response(401, error="Sign in again. Your previous sessions have ended.")
+    if route in ("GET /account/settings", "PUT /account/settings", "POST /account/security/revoke", "POST /account/delete"):
+        return settings_request(event, claims, session_profile, response)
     if route in ("POST /poems", "DELETE /poems/{id}", "PUT /poems/{id}/themes"):
         return poem_request(event, table, poems, response, claims)
     if route in ("GET /poems/{id}/like", "PUT /poems/{id}/like", "POST /poems/{id}/comments"):
@@ -172,12 +182,14 @@ def handler(event, _context):
         try:
             table.update_item(Key=key,
                               UpdateExpression="SET country = :country, verifiedAt = :now",
-                              ConditionExpression="attribute_not_exists(country)",
+                              ConditionExpression="attribute_not_exists(country) AND attribute_not_exists(deleting) AND attribute_not_exists(deleted)",
                               ExpressionAttributeValues={":country": country, ":now": datetime.now(timezone.utc).isoformat()})
         except ClientError as error:
             if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
                 raise
         public_profile = table.get_item(Key=key, ConsistentRead=True).get("Item", {})
+        if account_unavailable(public_profile):
+            return response(401, error="This account is unavailable.")
         messages.put_item(Item=search_document("poets", public_profile))
         return account()
 

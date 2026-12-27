@@ -71,6 +71,10 @@ def notification_stream(event, _context):
         event_id=record["eventID"]
         stamp=datetime.fromtimestamp(float(image["ApproximateCreationDateTime"]),timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")
         entry=new.get("entry","")
+        if new.get("thread")=="DELETEJOBS":
+            if record["eventName"]=="INSERT":
+                deletion_step(new)
+            continue
         if new.get("thread")=="NOTIFICATIONJOBS":
             options={"KeyConditionExpression":Key("thread").eq("COMP#"+new["competitionId"])&Key("entry").begins_with("E#"),
                      "ConsistentRead":True,"Limit":20}

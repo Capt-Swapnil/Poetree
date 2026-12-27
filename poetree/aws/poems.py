@@ -121,6 +121,7 @@ def poem_request(event, accounts, poems, reply, claims=None):
             if count:
                 actions.append({"Delete":{"TableName":messages.name,"Key":typed(ranking_key(poem_id,count))}})
             actions.append({"Delete":{"TableName":messages.name,"Key":typed({"thread":"SEARCH#POEMS","entry":previous["chronology"]})}})
+            actions.append({"Put":{"TableName":messages.name,"Item":typed({"thread":"POEMIDS","entry":poem_id,"reserved":True})}})
             try:
                 transaction_client.transact_write_items(TransactItems=actions)
                 return reply(200,deleted=True)
@@ -163,6 +164,7 @@ def poem_request(event, accounts, poems, reply, claims=None):
     typed = lambda fields: {k:serializer.serialize(v) for k,v in fields.items()}
     try:
         transaction_client.transact_write_items(TransactItems=[
+            {"Put":{"TableName":messages.name,"Item":typed({"thread":"POEMIDS","entry":poem_id,"reserved":True}),"ConditionExpression":"attribute_not_exists(#e)","ExpressionAttributeNames":{"#e":"entry"}}},
             {"Put":{"TableName":messages.name,"Item":typed(search_document("poems",item))}},
             {"Put":{"TableName":poems.name,"Item":typed(item),"ConditionExpression":"attribute_not_exists(id)"}},
             {"Put":{"TableName":engagement.name,"Item":typed({"poemId":poem_id,"entry":"PUBLISH#"+claims["sub"]}),

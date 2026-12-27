@@ -18,6 +18,7 @@ export function createChat({
     uploaded = "",
     cursor = null;
   let groupBusy = false;
+  let imagesEnabled = true;
   let creationId = "";
   const stop = () => {
     clearTimeout(timer);
@@ -95,6 +96,7 @@ export function createChat({
     stop();
     if (!eligible()) return;
     current = thread;
+    imagesEnabled = true;
     photo = "";
     uploaded = "";
     draft = null;
@@ -123,7 +125,11 @@ export function createChat({
       button("publicProfile:" + m.authorId, safe(m.authorName), "poem-author") +
       "</header>" +
       (m.body ? '<p dir="auto">' + safe(m.body) + "</p>" : "") +
-      (m.image ? button("viewChatImage:" + m.image, "View image", "outline") : "") +
+      (m.image
+        ? imagesEnabled
+          ? button("viewChatImage:" + m.image, "View image", "outline")
+          : "<p>Private images are turned off.</p>"
+        : "") +
       button(
         "reportContent:" +
           encodeURIComponent(
@@ -145,6 +151,14 @@ export function createChat({
         { authenticated: true },
       );
       if (ticket !== generation || !list.isConnected) return;
+      if (imagesEnabled !== (data.privateImagesAllowed !== false)) {
+        imagesEnabled = data.privateImagesAllowed !== false;
+        list.replaceChildren();
+      }
+      const composer = panel.querySelector("#live-message");
+      for (const field of composer.elements) field.disabled = sending || data.canSend === false;
+      composer.querySelector("#chat-image-file").disabled =
+        sending || data.canSend === false || !imagesEnabled;
       panel.querySelector("#heading").textContent = data.title;
       panel.querySelector(".chat-peer").innerHTML = data.poet
         ? button("publicProfile:" + data.poet, "Profile and controls", "link")
@@ -169,7 +183,11 @@ export function createChat({
       panel.querySelector(".chat-older").innerHTML = cursor
         ? button("olderChat", "Load earlier messages", "outline")
         : "";
-      panel.querySelector(".chat-error").hidden = true;
+      const deliveryError = panel.querySelector(".chat-error");
+      deliveryError.hidden = data.canSend !== false;
+      if (data.canSend === false)
+        deliveryError.textContent =
+          "This poet is not accepting new private conversations from you.";
     } catch (error) {
       if (ticket !== generation || !list.isConnected) return;
       const label = panel.querySelector(".chat-error");

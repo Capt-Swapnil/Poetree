@@ -12,7 +12,7 @@ Run the following from `poetree/` with Python 3 and Node.js 22 or newer installe
 
 - `python -m http.server 4173 --bind 127.0.0.1 --directory dist` serves http://127.0.0.1:4173.
 - `node --test` discovers the tests under `tests/`.
-- `python -m unittest discover -s tests -p 'test_*.py'` runs backend permission, Unicode search, filtering and pagination tests without AWS access.
+- `python -m unittest discover -s tests -p 'test_*.py'` runs backend permission, search, privacy, reauthentication and deletion-checkpoint tests without AWS access.
 - `npx --yes @biomejs/biome@2.6.12 format --write dist/src tests` installs and runs the formatter.
 - `npx --yes @biomejs/biome@2.6.12 lint dist/src tests` installs and runs the linter.
 

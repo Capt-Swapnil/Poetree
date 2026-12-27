@@ -97,6 +97,8 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
 
     def transact(actions):
         try:
+            if not any("Update" in action and action["Update"]["TableName"] == accounts.name for action in actions):
+                actions.append(active_condition(member))
             transaction_client.transact_write_items(TransactItems=actions)
             return True
         except ClientError as error:

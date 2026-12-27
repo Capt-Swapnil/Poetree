@@ -2214,3 +2214,35 @@ dialog #toast {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.settings-dialog {
+  width: min(650px, calc(100vw - 24px));
+}
+.settings-section {
+  padding-block: 18px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.settings-section:first-child {
+  padding-top: 0;
+}
+.settings-section h3 {
+  font-family: var(--serif);
+  font-size: 22px;
+}
+.settings-check {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+}
+.settings-check input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  accent-color: var(--green);
+}
+.settings-danger h3 {
+  color: var(--error);
+}
+.settings-dialog .form p {
+  margin-block: 2px 10px;
+}

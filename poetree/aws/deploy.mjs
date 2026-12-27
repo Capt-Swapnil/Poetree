@@ -35,6 +35,7 @@ const resources = {
     UsernameAttributes: ["email"],
     UsernameConfiguration: { CaseSensitive: false },
     AutoVerifiedAttributes: ["email"],
+    UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: ["email"] },
     AdminCreateUserConfig: { AllowAdminCreateUserOnly: false },
     AccountRecoverySetting: { RecoveryMechanisms: [{ Name: "verified_email", Priority: 1 }] },
     VerificationMessageTemplate: {
@@ -51,16 +52,16 @@ const resources = {
     PreventUserExistenceErrors: "ENABLED",
     AllowedOAuthFlowsUserPoolClient: true,
     AllowedOAuthFlows: ["code"],
-    AllowedOAuthScopes: ["openid", "email"],
+    AllowedOAuthScopes: ["openid", "email", "aws.cognito.signin.user.admin"],
     SupportedIdentityProviders: ["COGNITO"],
     CallbackURLs: callbacks,
     LogoutURLs: callbacks,
     ExplicitAuthFlows: ["ALLOW_REFRESH_TOKEN_AUTH"],
     EnableTokenRevocation: true,
     IdTokenValidity: 1,
-    AccessTokenValidity: 1,
+    AccessTokenValidity: 5,
     RefreshTokenValidity: 1,
-    TokenValidityUnits: { IdToken: "hours", AccessToken: "hours", RefreshToken: "days" },
+    TokenValidityUnits: { IdToken: "hours", AccessToken: "minutes", RefreshToken: "days" },
   }),
   LoginDomain: resource("AWS::Cognito::UserPoolDomain", {
     Domain: domain, UserPoolId: ref("Users"), ManagedLoginVersion: 1,
@@ -150,16 +151,18 @@ const resources = {
       Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" }, Action: "sts:AssumeRole",
     }] },
     Policies: [{ PolicyName: "AccountStorageAndLogs", PolicyDocument: { Version: "2012-10-17", Statement: [
-      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:BatchGetItem", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"], Resource: get("Accounts", "Arn") },
+      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:BatchGetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"], Resource: get("Accounts", "Arn") },
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:UpdateItem", "dynamodb:BatchGetItem", "dynamodb:ConditionCheckItem"], Resource: get("Poems", "Arn") },
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Query", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"], Resource: get("Engagement", "Arn") },
       { Effect: "Allow", Action: "dynamodb:Query", Resource: [sub("${Poems.Arn}/index/Latest"), sub("${Poems.Arn}/index/ByAuthor")] },
-      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query"], Resource: get("LeavesLedger", "Arn") },
-      { Effect:"Allow", Action:["dynamodb:GetItem","dynamodb:PutItem","dynamodb:Query","dynamodb:UpdateItem"], Resource:get("Notifications","Arn") },
+      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:DeleteItem"], Resource: get("LeavesLedger", "Arn") },
+      { Effect:"Allow", Action:["dynamodb:GetItem","dynamodb:PutItem","dynamodb:Query","dynamodb:UpdateItem","dynamodb:DeleteItem"], Resource:get("Notifications","Arn") },
+      { Effect: "Allow", Action: "dynamodb:Scan", Resource: [get("Poems", "Arn"), get("Engagement", "Arn"), get("Messages", "Arn"), get("LeavesLedger", "Arn"), get("Notifications", "Arn")] },
+      { Effect: "Allow", Action: ["cognito-idp:AdminDisableUser", "cognito-idp:AdminDeleteUser", "cognito-idp:AdminUserGlobalSignOut"], Resource: get("Users", "Arn") },
       { Effect:"Allow", Action:["dynamodb:DescribeStream","dynamodb:GetRecords","dynamodb:GetShardIterator"], Resource:[get("Messages","StreamArn"),get("Engagement","StreamArn"),get("LeavesLedger","StreamArn")] },
       { Effect:"Allow", Action:"dynamodb:ListStreams", Resource:"*" },
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:Query", "dynamodb:ConditionCheckItem"], Resource: get("Messages", "Arn") },
-      { Effect: "Allow", Action: ["s3:GetObject", "s3:PutObject"], Resource: sub("${ChatImages.Arn}/chat/*") },
+      { Effect: "Allow", Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: sub("${ChatImages.Arn}/chat/*") },
       { Effect: "Allow", Action: "dynamodb:ConditionCheckItem", Resource: get("LeavesLedger", "Arn") },
       { Effect: "Allow", Action: ["logs:CreateLogStream", "logs:PutLogEvents"], Resource: get("Logs", "Arn") },
     ] } }],
@@ -170,9 +173,9 @@ const resources = {
     Runtime: "python3.13",
     Handler: "index.handler",
     Timeout: 60,
-    Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), NOTIFICATIONS_TABLE:ref("Notifications"), ORIGIN_KEY: ref("OriginKey") } },
+    Environment: { Variables: { USER_POOL_ID: ref("Users"), ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), NOTIFICATIONS_TABLE:ref("Notifications"), ORIGIN_KEY: ref("OriginKey") } },
     Code: { ZipFile: "import zlib, base64\nexec(compile(zlib.decompress(base64.b64decode('" +
-      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "moderation.py", "search.py", "account.py"].map(path =>
+      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "moderation.py", "search.py", "settings.py", "deletion.py", "account.py"].map(path =>
         readFileSync(new URL(path, import.meta.url), "utf8")).join("\n"))).toString("base64") +
       "')), 'poetree.py', 'exec'))\n" },
   }),
@@ -291,6 +294,8 @@ const resources = {
 };
 for (const [name, path] of Object.entries({
   ReadAccount: "GET /account", VerifyCountry: "POST /account/country", SaveProfile: "PUT /account/profile",
+  ReadSettings: "GET /account/settings", SaveSettings: "PUT /account/settings", RevokeSessions: "POST /account/security/revoke",
+  DeleteAccount: "POST /account/delete", DeletionStatus: "GET /account/deletion",
   PublishPoem: "POST /poems", DeletePoem: "DELETE /poems/{id}",
   EditPoemThemes: "PUT /poems/{id}/themes",
   GetLike: "GET /poems/{id}/like", SetLike: "PUT /poems/{id}/like", AddComment: "POST /poems/{id}/comments",
