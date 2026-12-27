@@ -124,6 +124,14 @@ export function createChat({
       "</header>" +
       (m.body ? '<p dir="auto">' + safe(m.body) + "</p>" : "") +
       (m.image ? button("viewChatImage:" + m.image, "View image", "outline") : "") +
+      button(
+        "reportContent:" +
+          encodeURIComponent(
+            JSON.stringify({ kind: "message", target: { thread: current, entry: m.entry } }),
+          ),
+        "Report message",
+        "link",
+      ) +
       "</article>"
     );
   }

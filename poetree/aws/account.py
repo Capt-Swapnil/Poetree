@@ -88,6 +88,9 @@ def handler(event, _context):
             publications = recent["Items"][:6]
             if not publications and recent.get("LastEvaluatedKey"):
                 publications = None
+        if publications is not None:
+            visible = visible_poem_ids(publications)
+            publications = [row for row in publications if row["id"] in visible]
         return response(
             200, name=public.get("name") or "Poetree member",
             country=public["country"], bio=public.get("bio", ""), photo=public.get("photo", ""),
@@ -110,6 +113,8 @@ def handler(event, _context):
         return wallet_request(event, claims["sub"], table, ledger, response)
     if route in ("GET /relationships/{id}", "PUT /relationships/{id}"):
         return social_request(event, claims["sub"], response)
+    if route == "POST /reports" or route.startswith(("GET /admin/reports", "POST /admin/reports")):
+        return moderation_request(event, claims["sub"], response)
     if route in ("GET /account/membership", "POST /rooms", "GET /rooms/{id}", "PUT /rooms/{id}"):
         return premium_request(event, claims["sub"], response)
     if route.startswith(("GET /chat", "POST /chat")):
@@ -133,6 +138,7 @@ def handler(event, _context):
             countryVerifiedAt=profile.get("verifiedAt"),
             suggestedCountry=detected,
             setup=profile.get("setup", False),
+            isModerator=profile.get("moderator") is True,
             bio=profile.get("bio", ""),
             photo=profile.get("photo", ""),
             leaves=int(profile.get("leaves", 0)),

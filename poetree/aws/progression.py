@@ -34,6 +34,7 @@ def leaderboard(event, reply):
             return reply(400, error="Invalid ranking cursor.")
         options["ExclusiveStartKey"] = {"thread": "RANKING", "entry": cursor}
     rows = messages.query(**options)
+    visible = visible_poem_ids(rows["Items"])
     result = [{**{k: row[k] for k in ("id","authorId","authorName","title","language","createdAt")},
-               "likeCount": int(row["likeCount"])} for row in rows["Items"]]
+               "likeCount": int(row["likeCount"])} for row in rows["Items"] if row["id"] in visible]
     return reply(200, poems=result, cursor=(rows.get("LastEvaluatedKey") or {}).get("entry"))

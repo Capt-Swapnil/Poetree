@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, createHash } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
@@ -150,9 +150,9 @@ const resources = {
       Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" }, Action: "sts:AssumeRole",
     }] },
     Policies: [{ PolicyName: "AccountStorageAndLogs", PolicyDocument: { Version: "2012-10-17", Statement: [
-      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:UpdateItem"], Resource: get("Accounts", "Arn") },
-      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:UpdateItem", "dynamodb:BatchGetItem"], Resource: get("Poems", "Arn") },
-      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Query"], Resource: get("Engagement", "Arn") },
+      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"], Resource: get("Accounts", "Arn") },
+      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:UpdateItem", "dynamodb:BatchGetItem", "dynamodb:ConditionCheckItem"], Resource: get("Poems", "Arn") },
+      { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Query", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"], Resource: get("Engagement", "Arn") },
       { Effect: "Allow", Action: "dynamodb:Query", Resource: [sub("${Poems.Arn}/index/Latest"), sub("${Poems.Arn}/index/ByAuthor")] },
       { Effect: "Allow", Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query"], Resource: get("LeavesLedger", "Arn") },
       { Effect:"Allow", Action:["dynamodb:GetItem","dynamodb:PutItem","dynamodb:Query","dynamodb:UpdateItem"], Resource:get("Notifications","Arn") },
@@ -172,7 +172,7 @@ const resources = {
     Timeout: 60,
     Environment: { Variables: { ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), NOTIFICATIONS_TABLE:ref("Notifications"), ORIGIN_KEY: ref("OriginKey") } },
     Code: { ZipFile: "import zlib, base64\nexec(compile(zlib.decompress(base64.b64decode('" +
-      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "account.py"].map(path =>
+      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "moderation.py", "account.py"].map(path =>
         readFileSync(new URL(path, import.meta.url), "utf8")).join("\n"))).toString("base64") +
       "')), 'poetree.py', 'exec'))\n" },
   }),
@@ -227,6 +227,14 @@ const resources = {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
     SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/rooms*"),
   }),
+  InvokeReports: resource("AWS::Lambda::Permission", {
+    FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
+    SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/POST/reports"),
+  }),
+  InvokeModeration: resource("AWS::Lambda::Permission", {
+    FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
+    SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/admin/reports*"),
+  }),
   InvokeCompetitions: resource("AWS::Lambda::Permission", {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
     SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/competitions*"),
@@ -254,7 +262,7 @@ const resources = {
     OriginRequestPolicyConfig: {
       Name: stackName + "-account-location",
       CookiesConfig: { CookieBehavior: "none" },
-      QueryStringsConfig: { QueryStringBehavior: "whitelist", QueryStrings: ["cursor"] },
+      QueryStringsConfig: { QueryStringBehavior: "whitelist", QueryStrings: ["cursor", "status", "roomCursor"] },
       HeadersConfig: { HeaderBehavior: "whitelist",
         Headers: ["CloudFront-Viewer-Country", "Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers"] },
     },
@@ -285,6 +293,9 @@ for (const [name, path] of Object.entries({
   ReadRelationship: "GET /relationships/{id}", WriteRelationship: "PUT /relationships/{id}",
   ChatIndex: "GET /chat", ReadChat: "GET /chat/{thread}", SendChat: "POST /chat/{thread}",
   ReadMembership: "GET /account/membership", CreateRoom: "POST /rooms",
+  ReportContent: "POST /reports", ModerationQueue: "GET /admin/reports",
+  ModerationReport: "GET /admin/reports/{id}", ModerateReport: "POST /admin/reports/{id}",
+  ModerationImage: "GET /admin/reports/{id}/image",
   ReadRoom: "GET /rooms/{id}", UpdateRoom: "PUT /rooms/{id}",
   CreateGroup: "POST /groups", ReadGroup: "GET /groups/{id}", UpdateGroup: "PUT /groups/{id}",
   HostCompetition: "POST /competitions", EnterCompetition: "POST /competitions/{id}/entries",
@@ -339,9 +350,24 @@ if (process.argv.includes("--outputs")) {
 } else {
   const temp = mkdtempSync(join(tmpdir(), "poetree-deploy-"));
   const input = join(temp, "stack.json");
+  const templateFile = join(temp, "template.json");
   try {
+    const body = JSON.stringify(template);
+    let location = { TemplateBody: body };
+    if (Buffer.byteLength(body) > 51200) {
+      const bucket = process.env.POETREE_TEMPLATE_BUCKET || (existing && aws([
+        "cloudformation", "describe-stack-resource", "--stack-name", stackName,
+        "--logical-resource-id", "ChatImages",
+      ]).StackResourceDetail.PhysicalResourceId);
+      if (!bucket) throw Error("Set POETREE_TEMPLATE_BUCKET to an existing private S3 bucket for this initial deployment.");
+      const object = "infrastructure/templates/" + createHash("sha256").update(body).digest("hex") + ".json";
+      writeFileSync(templateFile, body);
+      aws(["s3api", "put-object", "--bucket", bucket, "--key", object, "--body", templateFile,
+        "--server-side-encryption", "AES256", "--content-type", "application/json"]);
+      location = { TemplateURL: "https://" + bucket + ".s3." + region + ".amazonaws.com/" + object };
+    }
     writeFileSync(input, JSON.stringify({
-      StackName: stackName, TemplateBody: JSON.stringify(template), Capabilities: ["CAPABILITY_IAM"],
+      StackName: stackName, ...location, Capabilities: ["CAPABILITY_IAM"],
       Parameters: [existing ? { ParameterKey: "OriginKey", UsePreviousValue: true } :
         { ParameterKey: "OriginKey", ParameterValue: randomBytes(32).toString("hex") }],
     }), {mode: 0o600});
@@ -355,6 +381,7 @@ if (process.argv.includes("--outputs")) {
     }
   } finally {
     rmSync(input, {force: true});
+    rmSync(templateFile, {force: true});
     rmdirSync(temp);
   }
 }

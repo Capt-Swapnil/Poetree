@@ -12,6 +12,7 @@ import {
 import { createPoetry } from "./poetry.js";
 import { createWallet } from "./wallet.js";
 import { createChat } from "./chat.js";
+import { createModeration } from "./moderation.js";
 import { createCompetitions } from "./competitions.js";
 import { createNotifications } from "./notifications.js";
 import {
@@ -745,6 +746,7 @@ function run(act) {
   if (Object.hasOwn(liveChat.actions, a)) return liveChat.actions[a](v, extra.join(":"));
   if (Object.hasOwn(liveCompetitions.actions, a)) return liveCompetitions.actions[a](v);
   if (Object.hasOwn(liveNotifications.actions, a)) return liveNotifications.actions[a](v);
+  if (Object.hasOwn(moderation.actions, a)) return moderation.actions[a](v);
   switch (a) {
     case "latestPoems":
       homeSection = "latest";
@@ -795,6 +797,7 @@ function run(act) {
             icon("Crown") + "Poetree Premium",
             "list gold",
           ) +
+          (account.isModerator ? button("adminReports", "Moderation reports", "list") : "") +
           button("nav:Settings", icon("Settings") + "Settings", "list") +
           button("logout", icon("LogOut") + "Log out", "list"),
       );
@@ -1145,6 +1148,12 @@ document.addEventListener("submit", (e) => {
       return liveChat.create(f);
     case "create-public-room":
       return liveChat.publishRoom(f);
+    case "report-content":
+      return moderation.send(f);
+    case "moderation-decision":
+      return moderation.review(f);
+    case "moderation-filter":
+      return moderation.filter(f);
     case "host-live-competition":
       return liveCompetitions.host(f);
     case "enter-live-competition":
@@ -1262,6 +1271,16 @@ const liveNotifications = createNotifications({
   account: () => account,
   accountMenu: () => run("account"),
   redraw: render,
+});
+const moderation = createModeration({
+  request,
+  button,
+  safe,
+  show,
+  panel,
+  account: () => account,
+  accountMenu: () => run("account"),
+  verifyCountry: countryCheck,
 });
 panel.addEventListener("input", (event) => {
   if (event.target.form?.id === "poem-studio") poetry.capture();

@@ -63,13 +63,14 @@ def poem_request(event, accounts, poems, reply, claims=None):
             return reply(200, poems=[], cursor=next_cursor)
         snapshot = database.batch_get_item(RequestItems={poems.name: {
             "Keys": [{"id": item["id"]} for item in items],
-            "ProjectionExpression": "id, likeCount, commentCount",
+            "ProjectionExpression": "id, likeCount, commentCount, #hidden",
+            "ExpressionAttributeNames": {"#hidden": "hidden"},
+            "ConsistentRead": True,
         }})
-        counts = {item["id"]: engagement_counts(item) for item in snapshot["Responses"][poems.name]}
-        deferred = {key["id"] for key in snapshot.get("UnprocessedKeys", {}).get(poems.name, {}).get("Keys", [])}
+        counts = {item["id"]: engagement_counts(item) for item in snapshot["Responses"][poems.name] if not item.get("hidden")}
         return reply(200, poems=[
             {**poem_fields(item), **counts.get(item["id"], {})}
-            for item in items if item["id"] in counts or item["id"] in deferred
+            for item in items if item["id"] in counts
         ], cursor=next_cursor)
 
     if route in ("GET /poems/{id}", "DELETE /poems/{id}"):
@@ -78,17 +79,18 @@ def poem_request(event, accounts, poems, reply, claims=None):
             return reply(404, error="Poem unavailable.")
         if route.startswith("GET "):
             item = poems.get_item(Key={"id": poem_id}, ConsistentRead=True).get("Item")
-            return reply(200, poem=poem_fields(item, full=True)) if item else reply(404, error="Poem unavailable.")
+            return reply(200, poem=poem_fields(item, full=True)) if item and not item.get("hidden") else reply(404, error="Poem unavailable.")
         serializer = TypeSerializer()
         typed = lambda fields: {k: serializer.serialize(v) for k,v in fields.items()}
         for attempt in range(4):
             previous = poems.get_item(Key={"id":poem_id},ConsistentRead=True).get("Item")
-            if not previous or previous["authorId"] != claims["sub"]:
+            if not previous or previous.get("hidden") or previous["authorId"] != claims["sub"]:
                 return reply(404,error="Poem unavailable.")
             count = int(previous.get("likeCount",0))
             actions = [{"Delete":{"TableName":poems.name,"Key":typed({"id":poem_id}),
-                "ConditionExpression":"authorId = :owner AND (attribute_not_exists(likeCount) OR likeCount = :count)",
-                "ExpressionAttributeValues":typed({":owner":claims["sub"],":count":count})}}]
+                "ConditionExpression":"authorId = :owner AND (attribute_not_exists(#hidden) OR #hidden = :no) AND (attribute_not_exists(likeCount) OR likeCount = :count)",
+                "ExpressionAttributeNames":{"#hidden":"hidden"},
+                "ExpressionAttributeValues":typed({":owner":claims["sub"],":count":count,":no":False})}}]
             if count:
                 actions.append({"Delete":{"TableName":messages.name,"Key":typed(ranking_key(poem_id,count))}})
             try:
@@ -143,6 +145,8 @@ def poem_request(event, accounts, poems, reply, claims=None):
         if error.response["Error"]["Code"] != "TransactionCanceledException":
             raise
         existing = poems.get_item(Key={"id": poem_id}, ConsistentRead=True).get("Item") or {}
+        if existing.get("hidden"):
+            return reply(409, error="This publication is unavailable.")
         if not all(existing.get(key) == item[key] for key in ("authorId", "title", "body", "language")):
             return reply(409, error="Couldn’t reuse this publication request. Review the poem and try again.")
         return reply(200, poem=poem_fields(existing, full=True))

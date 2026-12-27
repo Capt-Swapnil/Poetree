@@ -265,6 +265,7 @@ export function createPoetry({
           ${button("poemText", "Larger text", "outline")}
           ${bookmarkControl(poem)}
           ${button("sharePoem:" + poem.id, icon("Share2", 17) + "Share", "outline")}
+          ${button("reportContent:" + encodeURIComponent(JSON.stringify({ kind: "poem", target: { id: poem.id } })), "Report poem", "link")}
           ${account()?.id !== poem.authorId ? button("walletGift:" + poem.authorId, icon("Gift", 17) + "Gift Leaves", "outline") : ""}
           ${account()?.id === poem.authorId ? button("confirmPoemDelete:" + poem.id, "Delete poem", "link") : ""}
         </div>
@@ -323,11 +324,11 @@ export function createPoetry({
     }
   }
 
-  function commentMarkup(comment) {
+  function commentMarkup(comment, poemId) {
     return `<article class="public-comment" data-comment-id="${comment.id}">
       <header>${button("publicProfile:" + comment.authorId, safe(comment.authorName), "poem-author")}
       <small>${date.format(new Date(comment.createdAt))}</small></header>
-      <p dir="auto">${safe(comment.body)}</p></article>`;
+      <p dir="auto">${safe(comment.body)}</p>${button("reportContent:" + encodeURIComponent(JSON.stringify({ kind: "comment", target: { poemId, entry: comment.entry } })), "Report comment", "link")}</article>`;
   }
 
   async function loadComments(id, cursor = "") {
@@ -351,7 +352,7 @@ export function createPoetry({
         "beforeend",
         result.comments
           .filter((c) => !shown.has(c.id) && !hiddenAuthor(c.authorId))
-          .map(commentMarkup)
+          .map((comment) => commentMarkup(comment, id))
           .join(""),
       );
       if (!list.children.length)
@@ -401,7 +402,7 @@ export function createPoetry({
         const list = panel.querySelector(".public-comment-list");
         list.querySelector(".comment-placeholder")?.remove();
         if (!list.querySelector('[data-comment-id="' + result.comment.id + '"]')) {
-          list.insertAdjacentHTML("afterbegin", commentMarkup(result.comment));
+          list.insertAdjacentHTML("afterbegin", commentMarkup(result.comment, id));
         }
       }
       changeCounts(id, { commentCount: result.commentCount });

@@ -118,7 +118,8 @@ def competition_request(event, member, reply):
                 return reply(400, error="Invalid entry cursor.")
             options["ExclusiveStartKey"] = {"thread": key["thread"], "entry": cursor}
         result = contests.query(**options)
-        return reply(200, entries=[{k:v for k,v in row.items() if k not in ("thread", "entry")} for row in result["Items"]],
+        return reply(200, entries=[{k:v for k,v in row.items() if k not in ("thread", "entry")} for row in result["Items"]
+                                  if not poems.get_item(Key={"id": row["poemId"]}, ConsistentRead=True).get("Item", {}).get("hidden")],
                      cursor=(result.get("LastEvaluatedKey") or {}).get("entry"))
 
     def state_condition():
@@ -134,7 +135,7 @@ def competition_request(event, member, reply):
         if not isinstance(poem_id, str) or not POEM_ID.fullmatch(poem_id):
             return reply(400, error="Choose one of your published poems.")
         poem = poems.get_item(Key={"id": poem_id}, ConsistentRead=True).get("Item")
-        if not poem or poem["authorId"] != member:
+        if not poem or poem.get("hidden") or poem["authorId"] != member:
             return reply(403, error="Submit a poem you published.")
         entry_key = {"thread": key["thread"], "entry": "E#" + member}
         existing = contests.get_item(Key=entry_key, ConsistentRead=True).get("Item")
@@ -150,7 +151,11 @@ def competition_request(event, member, reply):
                 "ExpressionAttributeValues": typed({":one": 1, ":open": "open", ":now": now})}})
         xp = {"Update":{"TableName":table.name,"Key":typed({"id":member}),
                         "UpdateExpression":"ADD xp :xp","ExpressionAttributeValues":typed({":xp":20})}}
-        if not transact([put(entry, True), *updates, xp]):
+        visible_poem = {"ConditionCheck": {"TableName": poems.name, "Key": typed({"id": poem_id}),
+            "ConditionExpression": "attribute_exists(id) AND (attribute_not_exists(#hidden) OR #hidden = :no)",
+            "ExpressionAttributeNames": {"#hidden": "hidden"},
+            "ExpressionAttributeValues": typed({":no": False})}}
+        if not transact([put(entry, True), *updates, xp, visible_poem]):
             return reply(409, error="Entries are closed or this entry was already submitted.")
         return reply(201, submitted=True)
 

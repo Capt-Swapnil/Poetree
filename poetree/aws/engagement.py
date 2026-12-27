@@ -8,7 +8,7 @@ _COMMENT_KEY = re.compile(r"C#\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z#[a-f0-9-]{3
 
 
 def public_comment(item):
-    return {key: item[key] for key in ("id", "authorId", "authorName", "body", "createdAt")}
+    return {key: item[key] for key in ("id", "entry", "authorId", "authorName", "body", "createdAt")}
 
 
 def engage_request(event, accounts, poems, engagement, reply, claims=None):
@@ -18,7 +18,7 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
         return reply(404, error="Poem unavailable.")
     poem_key = {"id": poem_id}
     poem = poems.get_item(Key=poem_key, ConsistentRead=True).get("Item")
-    if not poem:
+    if not poem or poem.get("hidden"):
         return reply(404, error="Poem unavailable.")
 
     def entry_key(key):
@@ -48,7 +48,7 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
                 return reply(400, error="Invalid comment cursor.")
             options["ExclusiveStartKey"] = entry_key(cursor)
         page = engagement.query(**options)
-        return reply(200, comments=[public_comment(item) for item in page["Items"]],
+        return reply(200, comments=[public_comment(item) for item in page["Items"] if not item.get("hidden")],
                      cursor=(page.get("LastEvaluatedKey") or {}).get("entry"),
                      **engagement_counts(poem))
 
@@ -84,15 +84,15 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
                         "ExpressionAttributeNames": {"#entry": "entry"}}}
 
     def count_update(field, delta):
-        condition = "attribute_exists(id)"
-        values = {":delta": delta}
+        condition = "attribute_exists(id) AND (attribute_not_exists(#hidden) OR #hidden = :no)"
+        values = {":delta": delta, ":no": False}
         if delta < 0:
             condition += " AND #counter >= :minimum"
             values[":minimum"] = 1
         return {"Update": {"TableName": poems.name, "Key": typed(poem_key),
                            "UpdateExpression": "ADD #counter :delta",
                            "ConditionExpression": condition,
-                           "ExpressionAttributeNames": {"#counter": field},
+                           "ExpressionAttributeNames": {"#counter": field, "#hidden": "hidden"},
                            "ExpressionAttributeValues": typed(values)}}
 
     def transact(actions):
@@ -114,7 +114,7 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
             return reply(400, error="Choose whether to like this poem.")
         for attempt in range(4):
             current_poem = poems.get_item(Key=poem_key, ConsistentRead=True).get("Item")
-            if not current_poem:
+            if not current_poem or current_poem.get("hidden"):
                 return reply(404, error="Poem unavailable.")
             before = int(current_poem.get("likeCount", 0))
             exists = entry(like_key) is not None
@@ -125,7 +125,7 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
                 "ConditionExpression": "attribute_exists(#entry)", "ExpressionAttributeNames": {"#entry": "entry"},
             }}
             update_count = count_update("likeCount", 1 if liked else -1)
-            update_count["Update"]["ConditionExpression"] = "attribute_exists(id) AND (attribute_not_exists(#counter) OR #counter = :before)"
+            update_count["Update"]["ConditionExpression"] = "attribute_exists(id) AND (attribute_not_exists(#hidden) OR #hidden = :no) AND (attribute_not_exists(#counter) OR #counter = :before)"
             update_count["Update"]["ExpressionAttributeValues"].pop(":minimum", None)
             update_count["Update"]["ExpressionAttributeValues"].update(typed({":before": before}))
             after = before + (1 if liked else -1)
@@ -159,7 +159,7 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
         receipt = entry(request_key)
         if receipt:
             previous = entry(receipt["commentEntry"])
-            if previous and previous["body"] == body:
+            if previous and not previous.get("hidden") and previous["body"] == body:
                 return reply(200, comment=public_comment(previous), earned=0, leaves=wallet(member), **latest_counts())
             return reply(409, error="This comment request was already used.")
         earned = member != poem["authorId"] and entry(reward_key) is None

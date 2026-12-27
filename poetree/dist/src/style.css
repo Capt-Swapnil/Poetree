@@ -2072,3 +2072,51 @@ dialog #toast {
 .notification-row .link {
   margin: 8px 9px 0;
 }
+.moderation-dialog {
+  width: min(700px, calc(100vw - 24px));
+}
+.moderation-dialog .inside {
+  overflow-wrap: anywhere;
+}
+.moderation-dialog form {
+  margin-block: 18px;
+}
+.moderation-queue {
+  margin-block: 20px;
+}
+.moderation-row {
+  border-bottom: 1px solid var(--line);
+}
+.moderation-row .list {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.moderation-row small,
+.moderation-history small {
+  display: block;
+  color: var(--sub);
+}
+.moderation-evidence {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.moderation-copy {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.moderation-evidence img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.moderation-history {
+  border-top: 1px solid var(--line);
+  padding-block: 16px;
+}
+.moderation-error {
+  color: var(--error);
+}

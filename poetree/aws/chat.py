@@ -80,7 +80,7 @@ def chat_request(event, member, reply):
 
     if route == "GET /chat/{thread}/images/{id}":
         item = image_item((event.get("pathParameters") or {}).get("id"))
-        if not item or not item.get("published") or not allowed(item["authorId"]):
+        if not item or item.get("hidden") or not item.get("published") or not allowed(item["authorId"]):
             return reply(404, error="Image unavailable.")
         url = image_store.generate_presigned_url("get_object",
             Params={"Bucket": os.environ["CHAT_BUCKET"], "Key": item["object"],
@@ -97,9 +97,9 @@ def chat_request(event, member, reply):
                 return reply(400, error="Invalid message cursor.")
             options["ExclusiveStartKey"] = key(cursor)
         result = messages.query(**options)
-        rows = [{"id": row["id"], "authorId": row["authorId"], "authorName": row["authorName"],
+        rows = [{"id": row["id"], "entry": row["entry"], "authorId": row["authorId"], "authorName": row["authorName"],
                  "body": row["body"], "image": row.get("image"), "createdAt": row["createdAt"]}
-                for row in result["Items"] if allowed(row["authorId"])]
+                for row in result["Items"] if not row.get("hidden") and allowed(row["authorId"])]
         return reply(200, title=title, poet=other, group=parts[1] if group else None, room=parts[1] if room else None, messages=list(reversed(rows)),
                      cursor=(result.get("LastEvaluatedKey") or {}).get("entry"))
 
@@ -139,7 +139,7 @@ def chat_request(event, member, reply):
     if abs((datetime.now(timezone.utc) - datetime.fromisoformat(stamp.replace("Z", "+00:00"))).total_seconds()) > 86400:
         return reply(400, error="This message draft has expired.")
     attachment = image_item(image) if image else None
-    if image and (not attachment or attachment["authorId"] != member):
+    if image and (not attachment or attachment.get("hidden") or attachment["authorId"] != member):
         return reply(400, error="Attach your own image.")
     if not body.strip() and not image:
         return reply(400, error="Write a message or attach an image.")
@@ -167,7 +167,10 @@ def chat_request(event, member, reply):
             "ConditionExpression": "active = :yes", "ExpressionAttributeValues": typed({":yes": True})}})
     if image:
         actions.append({"Update": {"TableName": messages.name, "Key": typed(key("A#" + image)),
-            "UpdateExpression": "SET published = :yes", "ExpressionAttributeValues": typed({":yes": True})}})
+            "UpdateExpression": "SET published = :yes, messageId = :message",
+            "ConditionExpression": "(attribute_not_exists(#hidden) OR #hidden = :no) AND (attribute_not_exists(messageId) OR messageId = :message)",
+            "ExpressionAttributeNames": {"#hidden": "hidden"},
+            "ExpressionAttributeValues": typed({":yes": True, ":message": message_id, ":no": False})}})
     if other:
         for owner, poet, name in [(member, other, title), (other, member, profile.get("name") or "Poetree member")]:
             actions.append({"Put": {"TableName": messages.name, "Item": typed({
