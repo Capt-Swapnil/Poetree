@@ -11,6 +11,7 @@ import {
   settingsReturn,
 } from "./auth.js";
 import { createAccountSettings, accountNotice } from "./account-settings.js";
+import { createAccountModeration } from "./account-moderation.js";
 import { createPoetry } from "./poetry.js";
 import { createWallet } from "./wallet.js";
 import { createChat } from "./chat.js";
@@ -738,6 +739,7 @@ function run(act) {
   if (Object.hasOwn(moderation.actions, a)) return moderation.actions[a](v);
   if (Object.hasOwn(discovery.actions, a)) return discovery.actions[a](v);
   if (Object.hasOwn(accountSettings.actions, a)) return accountSettings.actions[a](v);
+  if (Object.hasOwn(accountModeration.actions, a)) return accountModeration.actions[a](v);
   switch (a) {
     case "latestPoems":
       homeSection = "latest";
@@ -789,6 +791,12 @@ function run(act) {
             "list gold",
           ) +
           (account.isModerator ? button("adminReports", "Moderation reports", "list") : "") +
+          (account.isModerator ? button("accountModeration", "Account moderation", "list") : "") +
+          (account.restriction?.state !== "active" && account.restriction?.state
+            ? '<p role="alert">Your account is ' +
+              safe(account.restriction.state) +
+              ". Review Settings for details.</p>"
+            : "") +
           button("nav:Settings", icon("Settings") + "Settings", "list") +
           button("logout", icon("LogOut") + "Log out", "list"),
       );
@@ -1137,6 +1145,10 @@ document.addEventListener("submit", (e) => {
       return discovery.submit(f);
     case "account-preferences":
       return accountSettings.save(f);
+    case "account-review-lookup":
+      return accountModeration.lookup(f);
+    case "account-review-action":
+      return accountModeration.save(f);
     case "account-password":
       return accountSettings.security(f, "password");
     case "account-email":
@@ -1290,6 +1302,14 @@ const moderation = createModeration({
   account: () => account,
   accountMenu: () => run("account"),
   verifyCountry: countryCheck,
+});
+const accountModeration = createAccountModeration({
+  request,
+  button,
+  safe,
+  show,
+  panel,
+  account: () => account,
 });
 const discovery = createDiscovery({
   request,

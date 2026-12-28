@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const region = process.env.AWS_REGION || "us-east-1";
 const stackName = process.env.POETREE_STACK || "poetree-accounts";
@@ -127,6 +128,7 @@ const resources = {
     DeletionProtectionEnabled: true,
   }, retained),
   Messages: resource("AWS::DynamoDB::Table", {
+    TimeToLiveSpecification: { AttributeName: "expires", Enabled: true },
     StreamSpecification: { StreamViewType: "NEW_AND_OLD_IMAGES" },
     BillingMode: "PAY_PER_REQUEST",
     AttributeDefinitions: [{ AttributeName: "thread", AttributeType: "S" }, { AttributeName: "entry", AttributeType: "S" }],
@@ -171,11 +173,13 @@ const resources = {
     FunctionName: stackName,
     Role: get("Role", "Arn"),
     Runtime: "python3.13",
+    MemorySize: 384,
+    Layers: [ref("ImageDecoder")],
     Handler: "index.handler",
     Timeout: 60,
     Environment: { Variables: { USER_POOL_ID: ref("Users"), ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), NOTIFICATIONS_TABLE:ref("Notifications"), ORIGIN_KEY: ref("OriginKey") } },
     Code: { ZipFile: "import zlib, base64\nexec(compile(zlib.decompress(base64.b64decode('" +
-      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "moderation.py", "search.py", "settings.py", "deletion.py", "account.py"].map(path =>
+      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "moderation.py", "search.py", "settings.py", "deletion.py", "images.py", "safety.py", "account.py"].map(path =>
         readFileSync(new URL(path, import.meta.url), "utf8")).join("\n"))).toString("base64") +
       "')), 'poetree.py', 'exec'))\n" },
   }),
@@ -242,6 +246,10 @@ const resources = {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
     SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/admin/reports*"),
   }),
+  InvokeAccountModeration: resource("AWS::Lambda::Permission", {
+    FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
+    SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/admin/accounts/*"),
+  }),
   InvokeCompetitions: resource("AWS::Lambda::Permission", {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
     SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/competitions*"),
@@ -295,6 +303,7 @@ const resources = {
 for (const [name, path] of Object.entries({
   ReadAccount: "GET /account", VerifyCountry: "POST /account/country", SaveProfile: "PUT /account/profile",
   ReadSettings: "GET /account/settings", SaveSettings: "PUT /account/settings", RevokeSessions: "POST /account/security/revoke",
+  ReviewAccount: "GET /admin/accounts/{id}", RestrictAccount: "POST /admin/accounts/{id}",
   DeleteAccount: "POST /account/delete", DeletionStatus: "GET /account/deletion",
   PublishPoem: "POST /poems", DeletePoem: "DELETE /poems/{id}",
   EditPoemThemes: "PUT /poems/{id}/themes",
@@ -363,6 +372,19 @@ if (process.argv.includes("--outputs")) {
   const input = join(temp, "stack.json");
   const templateFile = join(temp, "template.json");
   try {
+    const bucket = process.env.POETREE_TEMPLATE_BUCKET || (existing && aws([
+      "cloudformation", "describe-stack-resource", "--stack-name", stackName,
+      "--logical-resource-id", "ChatImages",
+    ]).StackResourceDetail.PhysicalResourceId);
+    if (!bucket) throw Error("Set POETREE_TEMPLATE_BUCKET to an existing private S3 bucket.");
+    const layerFile = join(temp, "images.zip");
+    const build = spawnSync("python", [fileURLToPath(new URL("build-image-layer.py", import.meta.url)), layerFile], { encoding: "utf8" });
+    if (build.status !== 0) throw Error(build.stderr || build.stdout || "Image layer build failed.");
+    const layerKey = "infrastructure/layers/images-" + createHash("sha256").update(readFileSync(layerFile)).digest("hex") + ".zip";
+    aws(["s3api", "put-object", "--bucket", bucket, "--key", layerKey, "--body", layerFile, "--server-side-encryption", "AES256"]);
+    resources.ImageDecoder = resource("AWS::Lambda::LayerVersion", { CompatibleRuntimes: ["python3.13"], CompatibleArchitectures: ["x86_64"],
+      Description: "Pillow 13.0.0 full JPEG validation", Content: { S3Bucket: bucket, S3Key: layerKey } });
+    rmSync(layerFile);
     const body = JSON.stringify(template);
     let location = { TemplateBody: body };
     if (Buffer.byteLength(body) > 51200) {

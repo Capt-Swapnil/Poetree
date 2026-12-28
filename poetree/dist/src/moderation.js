@@ -175,6 +175,9 @@ export function createModeration({
       show(
         "Review report",
         button("adminReports", "Report queue", "link") +
+          (snapshot.authorId
+            ? button("accountModeration:" + snapshot.authorId, "Review author account", "outline")
+            : "") +
           "<p><strong>" +
           safe(statuses[report.status]) +
           "</strong> · " +

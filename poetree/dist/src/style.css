@@ -2246,3 +2246,17 @@ dialog #toast {
 .settings-dialog .form p {
   margin-block: 2px 10px;
 }
+.policy-page {
+  max-width: 850px;
+  margin: 32px auto;
+  padding: 24px;
+  line-height: 1.7;
+}
+.policy-page section {
+  margin-top: 40px;
+}
+.policy-footer {
+  text-align: center;
+  padding: 20px 16px 90px;
+  font-size: 13px;
+}

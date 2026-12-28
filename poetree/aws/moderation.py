@@ -133,7 +133,8 @@ def moderation_request(event, member, reply):
         content = store.get_item(Key=target_key, ConsistentRead=True).get("Item")
         if not content or content.get("hidden"):
             return reply(404, error="Content unavailable.")
-        if account_unavailable(table.get_item(Key={"id": content["authorId"]}, ConsistentRead=True).get("Item", {})):
+        author = table.get_item(Key={"id": content["authorId"]}, ConsistentRead=True).get("Item", {})
+        if author.get("deleting") or author.get("deleted"):
             return reply(404, error="Content unavailable.")
         if kind == "comment":
             poem = poems.get_item(Key={"id": target["poemId"]}, ConsistentRead=True).get("Item")
@@ -152,7 +153,7 @@ def moderation_request(event, member, reply):
         directory = {"thread": "REPORTS", "entry": report["queueEntry"], "id": request_id, "kind": kind,
                      "reason": reason, "summary": summary, "status": "open", "createdAt": now}
         actions = [put(report), put(directory), put({**receipt_key, "identity": identity, "reportId": request_id}),
-                   active_condition(content["authorId"]),
+                   {"ConditionCheck": {"TableName": table.name, "Key": typed({"id": content["authorId"]}), "ConditionExpression": "attribute_exists(verifiedAt)"}},
                    put({"thread": own_thread, "entry": "TARGET#" + identity, "reportId": request_id}),
                    {"Update": {"TableName": messages.name, "Key": typed({"thread": "REPORTLIMIT#" + member, "entry": now[:10]}),
                     "UpdateExpression": "ADD #n :one", "ConditionExpression": "attribute_not_exists(#n) OR #n < :limit",

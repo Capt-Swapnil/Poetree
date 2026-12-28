@@ -39,15 +39,11 @@ def country_code(text):
 def valid_photo(value):
     if value == "":
         return True
-    if not isinstance(value, str) or not value.startswith("data:image/jpeg;base64,"):
-        return False
-    if len(value) > 145000:
-        return False
     try:
-        binary = base64.b64decode(value.split(",", 1)[1], validate=True)
-    except (ValueError, binascii.Error):
+        sanitize_image(value, avatar=True)
+    except ValueError:
         return False
-    return binary.startswith(b"\xff\xd8\xff") and binary.endswith(b"\xff\xd9")
+    return True
 
 
 def handler(event, _context):
@@ -110,10 +106,20 @@ def handler(event, _context):
     session_profile = table.get_item(Key={"id": claims["sub"]}, ConsistentRead=True).get("Item", {})
     if route == "GET /account/deletion":
         return settings_request(event, claims, session_profile, response)
-    if account_unavailable(session_profile):
+    if session_profile.get("deleting") or session_profile.get("deleted"):
         return response(401, error="This account is unavailable.")
-    if session_profile.get("sessionValidAfter") is not None and (int(claims.get("iat", 0)) <= int(session_profile["sessionValidAfter"]) or int(claims.get("auth_time", 0)) <= int(session_profile["sessionValidAfter"])):
+    restricted = restriction(session_profile)["state"] != "active"
+    personal_routes = ("GET /account", "GET /account/settings", "PUT /account/settings", "POST /account/delete", "POST /account/security/revoke")
+    if restricted and route not in personal_routes:
+        return response(403, error="This account is " + restriction(session_profile)["state"] + ". Review account settings for details or deletion.")
+    if not restricted and session_profile.get("sessionValidAfter") is not None and (int(claims.get("iat", 0)) <= int(session_profile["sessionValidAfter"]) or int(claims.get("auth_time", 0)) <= int(session_profile["sessionValidAfter"])):
         return response(401, error="Sign in again. Your previous sessions have ended.")
+    if not abuse_guard(event, claims["sub"]):
+        result = response(429, error="Too many requests or repeated comments. Please wait before trying again.")
+        result["headers"]["retry-after"] = "60"
+        return result
+    if route in ("GET /admin/accounts/{id}", "POST /admin/accounts/{id}"):
+        return account_moderation(event, claims, session_profile, response)
     if route in ("GET /account/settings", "PUT /account/settings", "POST /account/security/revoke", "POST /account/delete"):
         return settings_request(event, claims, session_profile, response)
     if route in ("POST /poems", "DELETE /poems/{id}", "PUT /poems/{id}/themes"):
@@ -150,6 +156,7 @@ def handler(event, _context):
             countryVerifiedAt=profile.get("verifiedAt"),
             suggestedCountry=detected,
             setup=profile.get("setup", False),
+            restriction=restriction(profile),
             isModerator=profile.get("moderator") is True,
             bio=profile.get("bio", ""),
             photo=profile.get("photo", ""),
@@ -200,6 +207,8 @@ def handler(event, _context):
         if (not isinstance(name, str) or not 1 <= len(name.strip()) <= 48
                 or not isinstance(bio, str) or len(bio) > 240 or not valid_photo(photo)):
             return response(400, error="Check the pen name, bio length, and photo size.")
+        if photo:
+            photo = "data:image/jpeg;base64," + base64.b64encode(sanitize_image(photo, avatar=True)).decode()
         try:
             current = table.get_item(Key=key, ConsistentRead=True).get("Item", {})
             document = search_document("poets", {**current, "id": claims["sub"], "name": name.strip(), "bio": bio.strip()})

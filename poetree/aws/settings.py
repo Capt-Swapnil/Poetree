@@ -18,7 +18,7 @@ def recent_auth(claims):
 
 
 def account_unavailable(profile):
-    return bool(profile.get("deleting") or profile.get("deleted"))
+    return bool(profile.get("deleting") or profile.get("deleted") or int(profile.get("restrictionUntil", 0)) > int(time.time()))
 
 
 def contact_permission(sender, recipient, field):
@@ -30,7 +30,8 @@ def contact_permission(sender, recipient, field):
 
 def active_condition(member):
     return {"ConditionCheck": {"TableName": table.name, "Key": typed_values({"id": member}),
-            "ConditionExpression": "attribute_exists(verifiedAt)"}}
+            "ConditionExpression": "attribute_exists(verifiedAt) AND (attribute_not_exists(restrictionUntil) OR restrictionUntil <= :now)",
+            "ExpressionAttributeValues": typed_values({":now": int(time.time())})}}
 
 
 def typed_values(values):
@@ -40,8 +41,8 @@ def typed_values(values):
 
 def recipient_condition(member, profile, sender=None, policy=None):
     version = int(profile.get("privacyVersion", 0))
-    condition = "attribute_exists(verifiedAt) AND " + ("privacyVersion = :version" if version else "attribute_not_exists(privacyVersion)")
-    values = {":version": version} if version else {}
+    condition = "attribute_exists(verifiedAt) AND (attribute_not_exists(restrictionUntil) OR restrictionUntil <= :now) AND " + ("privacyVersion = :version" if version else "attribute_not_exists(privacyVersion)")
+    values = {":now": int(time.time()), **({":version": version} if version else {})}
     if policy and privacy_settings(profile)[policy] == "following":
         condition += " AND contains(followingUsers, :sender)"
         values[":sender"] = sender
@@ -106,7 +107,7 @@ def settings_request(event, claims, profile, reply):
             if error.response["Error"]["Code"] != "TransactionCanceledException":
                 raise
             existing = table.get_item(Key={"id": member}, ConsistentRead=True).get("Item", {})
-            if not account_unavailable(existing):
+            if not (existing.get("deleting") or existing.get("deleted")):
                 return reply(409, error="The account changed. Refresh and try again.")
         return reply(202, deletionRequested=True)
     return reply(404, error="Settings route unavailable.")

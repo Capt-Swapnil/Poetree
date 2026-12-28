@@ -127,14 +127,10 @@ def chat_request(event, member, reply):
 
     if route == "POST /chat/{thread}/images":
         photo = data.get("photo")
-        if not isinstance(photo, str) or not photo.startswith("data:image/jpeg;base64,"):
-            return reply(400, error="Choose a JPEG image.")
         try:
-            content = base64.b64decode(photo.split(",", 1)[1], validate=True)
-        except (ValueError, binascii.Error):
-            return reply(400, error="Invalid image.")
-        if len(content) > 450000 or not content.startswith(b"\xff\xd8\xff") or not content.endswith(b"\xff\xd9"):
-            return reply(400, error="Choose a smaller JPEG image.")
+            content = sanitize_image(photo)
+        except ValueError as error:
+            return reply(400, error=str(error))
         image_id = str(uuid.uuid4())
         object_key = "chat/" + image_id + ".jpg"
         image_store.put_object(Bucket=os.environ["CHAT_BUCKET"], Key=object_key, Body=content,
