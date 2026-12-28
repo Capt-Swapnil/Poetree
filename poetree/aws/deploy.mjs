@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const region = process.env.AWS_REGION || "us-east-1";
 const stackName = process.env.POETREE_STACK || "poetree-accounts";
-const site = new URL(process.env.POETREE_SITE || "https://poetree-reading-room.muddyverbena8.chatgpt.site");
+const site = new URL(process.env.POETREE_SITE || "https://poetree-reading-room.guidingborage64.chatgpt.site");
 const browserOrigins = [site.origin, "http://localhost:4173", "http://127.0.0.1:4173"];
 const callbacks = browserOrigins.map((origin) => origin + "/");
 const ref = (name) => ({ Ref: name });

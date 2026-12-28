@@ -2,6 +2,8 @@
 
 Rooted in words, connected by stories.
 
+The current [owner-private preview](https://poetree-reading-room.guidingborage64.chatgpt.site) is deployed in the connected temporary account. See [preview deployment and verification](site-preview.md). The policy drafts are at `/policies.html` after private Site sign-in. Moderator accounts can open My account → Account moderation.
+
 ## Safety controls and policy drafts
 
 Moderators can open My account → Account moderation, find a stable poet ID, or review an author directly from a content report. Account actions require authentication within five minutes, a 10–1,000 character reason and the current revision. A suspension lasts 1–720 hours; a ban is indefinite until restored. Reviews are saved privately with moderator ID, timestamp and reason. Moderators cannot restrict themselves or other moderators; an AWS operator must review moderator access separately. Restoring access or expiry requires fresh sign-in because earlier app sessions remain revoked. Restrictions apply to the existing account, not to the ability to register another account. Existing public content remains visible until separately hidden through content moderation. Reports against restricted authors remain supported.
