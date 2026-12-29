@@ -26,6 +26,8 @@ node qa/deployed-flow.cjs
 
 The full-signup mode refuses an already registered address. The generated fixture mode does not prove email delivery or public signup; report its evidence separately. Reset `POETREE_QA_FIXTURE_ONLY` before running full signup again.
 
+Both modes now acknowledge the draft policies after optional profile setup. Before acceptance the runner verifies the publishing, comment, group, room and chat/image API gates, while account settings and public reading stay accessible. It checks unchecked boxes, stale-version rejection, server timestamps, idempotent retries, saved history and 320/390/1440px layouts. Cleanup removes each generated account's policy receipts. See `tests/policy-acceptance-qa.md` for versioning and storage details.
+
 Optional settings: `POETREE_STACK`, `AWS_REGION`, `POETREE_QA_ORIGIN` and `POETREE_QA_OUTPUT` (a screenshot directory). Defaults use the current preview origin, `poetree-accounts`, and `us-east-1`. Pool and table identities are resolved from the stack. Keep the frontend endpoint configuration consistent with that stack.
 
 The first hidden stdin line must be a JSON object containing the private Site testing token: `{"token":"..."}`. Obtain one only through an explicitly authorized Sites token request. Paste it at the terminal prompt; never put it in shell arguments, a file, GitHub, screenshots or logs. The harness adds the header only to same-origin Site fetches, does not follow redirects with it, and never sends it to Cognito or the AWS API. This exercises Poetree's deployed login flows after the private host gate; it does not test interactive ChatGPT sign-in itself.

@@ -82,6 +82,8 @@ Reports, queue entries, deduplication, daily limits and review history reuse the
 
 To deploy the AWS stack, run `node aws/deploy.mjs` with an authenticated AWS CLI and wait for CloudFormation to finish. Run `node aws/deploy.mjs --outputs` to regenerate the frontend configuration. The defaults target the private Poetree preview and port 4173 for local development. Use `POETREE_SITE`, `POETREE_STACK`, and `AWS_REGION` to configure another environment. The frontend configuration contains public endpoint addresses and the public Cognito client ID.
 
+Preview policy acceptance is stored on AWS and required before publishing, public commenting and chat access. Review policies from My account or Settings. Optional profile picture/bio setup remains skippable. See [policy acceptance](tests/policy-acceptance-qa.md) for storage, enforcement, validation and policy version updates. The documents remain drafts; operator details and child-account consent/safeguards still need completion before public launch.
+
 ## Assets
 
 The opening landscape was generated for Poetree. The tree and botanical sprig are custom SVGs. Lucide icons, Lora and DM Sans are bundled with licenses in dist/assets. Unsplash portraits and landscape photographs illustrate fictional accounts and posts. The pictured people are unrelated to the fictional writing.

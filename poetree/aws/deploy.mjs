@@ -6,6 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const policyCatalog = JSON.parse(readFileSync(new URL("../dist/policies/manifest.json", import.meta.url), "utf8"));
+const policySnapshot = readFileSync(new URL("../dist/policies/" + policyCatalog.bundleVersion + ".html", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+if (createHash("sha256").update(policySnapshot).digest("hex") !== policyCatalog.contentHash) throw new Error("Policy snapshot hash differs. Create a new immutable policy version.");
 const region = process.env.AWS_REGION || "us-east-1";
 const stackName = process.env.POETREE_STACK || "poetree-accounts";
 const site = new URL(process.env.POETREE_SITE || "https://poetree-reading-room.guidingborage64.chatgpt.site");
@@ -179,8 +182,8 @@ const resources = {
     Timeout: 60,
     Environment: { Variables: { USER_POOL_ID: ref("Users"), ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), NOTIFICATIONS_TABLE:ref("Notifications"), ORIGIN_KEY: ref("OriginKey") } },
     Code: { ZipFile: "import zlib, base64\nexec(compile(zlib.decompress(base64.b64decode('" +
-      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "moderation.py", "search.py", "settings.py", "deletion.py", "images.py", "safety.py", "account.py"].map(path =>
-        readFileSync(new URL(path, import.meta.url), "utf8")).join("\n"))).toString("base64") +
+      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "moderation.py", "search.py", "settings.py", "deletion.py", "images.py", "safety.py", "policies.py", "account.py"].map(path =>
+        readFileSync(new URL(path, import.meta.url), "utf8").replace("json.loads('__POLICY_CATALOG_JSON__')", "json.loads(" + JSON.stringify(JSON.stringify(policyCatalog)) + ")")).join("\n"))).toString("base64") +
       "')), 'poetree.py', 'exec'))\n" },
   }),
   Api: resource("AWS::ApiGatewayV2::Api", {
@@ -302,6 +305,7 @@ const resources = {
 };
 for (const [name, path] of Object.entries({
   ReadAccount: "GET /account", VerifyCountry: "POST /account/country", SaveProfile: "PUT /account/profile",
+  ReadPolicyAcceptance: "GET /account/policies", AcceptPolicies: "POST /account/policies",
   ReadSettings: "GET /account/settings", SaveSettings: "PUT /account/settings", RevokeSessions: "POST /account/security/revoke",
   ReviewAccount: "GET /admin/accounts/{id}", RestrictAccount: "POST /admin/accounts/{id}",
   DeleteAccount: "POST /account/delete", DeletionStatus: "GET /account/deletion",

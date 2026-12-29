@@ -7,6 +7,7 @@ export function createChat({
   account,
   accountMenu,
   verifyCountry,
+  policyGate = () => true,
   toast,
 }) {
   let current = "",
@@ -35,7 +36,7 @@ export function createChat({
       verifyCountry();
       return false;
     }
-    return true;
+    return policyGate();
   }
   async function index(rooms = false, roomCursor = "") {
     stop();
@@ -557,6 +558,7 @@ export function createChat({
   }
 
   return {
+    stop,
     publishRoom,
     create,
     index,

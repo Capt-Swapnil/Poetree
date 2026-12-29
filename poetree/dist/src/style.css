@@ -2260,3 +2260,61 @@ dialog #toast {
   padding: 20px 16px 90px;
   font-size: 13px;
 }
+
+/* Versioned policy acknowledgement, using the account palette. */
+.policy-dialog {
+  max-width: 600px;
+}
+.policy-dialog p {
+  line-height: 1.55;
+}
+.policy-draft {
+  background: var(--sage-light, #edf1e8);
+  border-left: 3px solid var(--gold, #b3914c);
+  padding: 14px;
+  border-radius: 8px;
+}
+.policy-draft p {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.policy-documents {
+  padding: 0;
+  list-style: none;
+}
+.policy-documents li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.policy-documents a {
+  color: var(--sage, #365844);
+  font-weight: 600;
+}
+.policy-documents small {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.policy-check {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.policy-check input {
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px;
+  margin: 2px 0;
+  accent-color: #365844;
+}
+.policy-dialog details {
+  margin-top: 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.policy-confirmed {
+  color: #365844;
+}

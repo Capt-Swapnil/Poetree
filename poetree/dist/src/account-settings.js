@@ -75,19 +75,20 @@ export function createAccountSettings({
       ].slice(0, 30);
       show(
         "Account settings",
-        (account().restriction?.state && account().restriction.state !== "active"
-          ? '<section class="settings-section settings-danger"><h3>Account ' +
-            safe(account().restriction.state) +
-            "</h3><p>" +
-            safe(account().restriction.reason) +
-            "</p><p>" +
-            (account().restriction.state === "suspended"
-              ? "Suspension ends " +
-                safe(new Date(account().restriction.until * 1000).toLocaleString()) +
-                ". "
-              : "") +
-            "You can review privacy settings or delete your account. Contact the operator to appeal.</p></section>"
-          : "") +
+        button("reviewPolicies", "Policies and acknowledgements", "list") +
+          (account().restriction?.state && account().restriction.state !== "active"
+            ? '<section class="settings-section settings-danger"><h3>Account ' +
+              safe(account().restriction.state) +
+              "</h3><p>" +
+              safe(account().restriction.reason) +
+              "</p><p>" +
+              (account().restriction.state === "suspended"
+                ? "Suspension ends " +
+                  safe(new Date(account().restriction.until * 1000).toLocaleString()) +
+                  ". "
+                : "") +
+              "You can review privacy settings or delete your account. Contact the operator to appeal.</p></section>"
+            : "") +
           (message ? '<p role="status">' + safe(message) + "</p>" : "") +
           '<section class="settings-section"><h3>Your profile</h3><p>Update your pen name, picture and bio.</p>' +
           button("edit", "Edit profile", "outline") +

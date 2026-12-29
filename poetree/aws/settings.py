@@ -28,10 +28,13 @@ def contact_permission(sender, recipient, field):
     return policy == "everyone" or (policy == "following" and sender in recipient.get("followingUsers", ()))
 
 
-def active_condition(member):
-    return {"ConditionCheck": {"TableName": table.name, "Key": typed_values({"id": member}),
+def active_condition(member, require_policy=False):
+    result = {"ConditionCheck": {"TableName": table.name, "Key": typed_values({"id": member}),
             "ConditionExpression": "attribute_exists(verifiedAt) AND (attribute_not_exists(restrictionUntil) OR restrictionUntil <= :now)",
             "ExpressionAttributeValues": typed_values({":now": int(time.time())})}}
+    if require_policy:
+        policy_guard(result["ConditionCheck"])
+    return result
 
 
 def typed_values(values):
@@ -39,7 +42,7 @@ def typed_values(values):
     return {key: serializer.serialize(value) for key, value in values.items()}
 
 
-def recipient_condition(member, profile, sender=None, policy=None):
+def recipient_condition(member, profile, sender=None, policy=None, require_policy=False):
     version = int(profile.get("privacyVersion", 0))
     condition = "attribute_exists(verifiedAt) AND (attribute_not_exists(restrictionUntil) OR restrictionUntil <= :now) AND " + ("privacyVersion = :version" if version else "attribute_not_exists(privacyVersion)")
     values = {":now": int(time.time()), **({":version": version} if version else {})}
@@ -49,6 +52,8 @@ def recipient_condition(member, profile, sender=None, policy=None):
     operation = {"TableName": table.name, "Key": typed_values({"id": member}), "ConditionExpression": condition}
     if values:
         operation["ExpressionAttributeValues"] = typed_values(values)
+    if require_policy:
+        policy_guard(operation)
     return {"ConditionCheck": operation}
 
 

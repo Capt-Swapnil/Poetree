@@ -149,8 +149,12 @@ export async function request(path, { method = "GET", body, authenticated = fals
     throw new Error("Your session has expired. Sign in again to continue.");
   }
   const data = await result.json();
-  if (!result.ok)
-    throw new Error(data.error || "The account service is unavailable. Please retry.");
+  if (!result.ok) {
+    const error = new Error(data.error || "The account service is unavailable. Please retry.");
+    error.code = data.code;
+    error.status = result.status;
+    throw error;
+  }
   return data;
 }
 

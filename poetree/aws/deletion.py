@@ -164,7 +164,7 @@ def deletion_message(row, member):
     remove = thread == "U#" + member or (thread.startswith("U#") and row.get("poet") == member) or row.get("authorId") == member
     remove = remove or thread == "SEARCH#POETS" and entry == member
     remove = remove or thread == "SEARCH#POEMS" and deleting_marker(member, row["id"])
-    remove = remove or thread in ("REPORTER#" + member, "REPORTLIMIT#" + member)
+    remove = remove or thread in ("REPORTER#" + member, "REPORTLIMIT#" + member, "POLICYACCEPT#" + member)
     if remove:
         if row.get("object"):
             retained = messages.get_item(Key={"thread": "DELETIONEVIDENCE#" + member, "entry": row["object"]}, ConsistentRead=True).get("Item")

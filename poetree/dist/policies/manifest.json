@@ -1,0 +1,30 @@
+{
+  "bundleVersion": "preview-2026-12-29-v1",
+  "contentHash": "c1d5701eb3b72d67668f29d901079d784631a7fe59b5c36da2ebae5e42734f50",
+  "language": "en",
+  "isDraft": true,
+  "documents": [
+    {
+      "id": "terms",
+      "title": "Terms and responsibility",
+      "version": "preview-2026-12-29-v1",
+      "path": "/policies/preview-2026-12-29-v1.html#terms"
+    },
+    {
+      "id": "community",
+      "title": "Community rules",
+      "version": "preview-2026-12-29-v1",
+      "path": "/policies/preview-2026-12-29-v1.html#community"
+    },
+    {
+      "id": "privacy",
+      "title": "Privacy notice",
+      "version": "preview-2026-12-29-v1",
+      "path": "/policies/preview-2026-12-29-v1.html#privacy"
+    }
+  ],
+  "statements": {
+    "agreeToTerms": "I agree to the preview Terms and Community rules, including responsibility for what I share.",
+    "acknowledgePrivacy": "I acknowledge the preview Privacy notice, including authorized moderator review of reported messages and images."
+  }
+}

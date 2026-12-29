@@ -1,0 +1,17 @@
+# Policy acceptance
+
+The private preview requires explicit acknowledgement of its **draft** Terms, Community rules and Privacy notice before publishing poems, posting comments or accessing chats and chat images. Group creation, invitations, joining and public room creation also require it. Reading published poems, account settings, reporting, removing one's own poems, leaving/declining groups and account deletion remain available without acceptance. Acceptance does not remove a suspension or ban.
+
+The screen uses the existing Lora/DM Sans typography and sage/gold palette. Both acknowledgement checkboxes start unchecked. Optional picture/bio setup stays skippable. Closing the screen leaves the server gate in place. Policies and acknowledgement history can be opened from My account or Settings.
+
+`GET /account/policies` returns the current catalog, the member's status and up to 25 version receipts. `POST /account/policies` accepts only literal checked booleans and the current bundle version, content hash and language. Stale versions return 409; gated operations return 428 with `POLICY_ACCEPTANCE_REQUIRED`. A stale browser opens the latest review screen. Regular profile edits cannot set acceptance fields.
+
+The existing DynamoDB Accounts table stores the latest accepted version/hash/language, flags and server UTC timestamp. The existing Messages table stores immutable receipts under `POLICYACCEPT#<member>`, including all document versions, snapshot paths, the exact acknowledgement statements and draft status. A DynamoDB transaction saves the pointer and first receipt together. Retrying a version preserves its original server timestamp and creates no duplicate receipt. Receipts do not store an additional email, IP address or date of birth. Account deletion removes personal receipts.
+
+`dist/policies/manifest.json` is the authoritative catalog. Its immutable HTML snapshot is checked by SHA-256 during deployment. To revise policies, create a new snapshot and bundle version, update its hash and document links, and deploy AWS and the website together. Keep previous snapshots available for historical links. Changing version/hash requires acceptance again; do not edit old published snapshots in place. English is the initial policy language; translations must be explicitly versioned before being offered.
+
+No new AWS service or database table is introduced. API Gateway, Lambda and existing DynamoDB storage handle this feature. Existing spam limits apply to acceptance writes. Publication, comment rewards and chat/group writes also check the actor's current acceptance in their DynamoDB transactions.
+
+Local validation: 15 Node tests and 62 Python tests pass, including snapshot integrity, literal boolean validation, stale version/hash/language rejection, idempotent server timestamps, future-version reacceptance and route boundaries. Live fixture QA checks unchecked boxes, API gates, stale-version rejection, timestamp persistence/retry, chat access and overflow at 320/390/1440px, then runs existing login, moderation and policy-page checks. Generated accounts and their acceptance receipts are deleted during cleanup. No real-email signup is repeated in fixture mode.
+
+These policies remain preview drafts. Operator identity, contacts and launch terms are undecided. This acknowledgement does not establish legal compliance, waive applicable rights or provide verified parental consent. The planned all-ages launch still needs the previously documented child-account safeguards and guardian-consent work.

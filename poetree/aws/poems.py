@@ -169,9 +169,9 @@ def poem_request(event, accounts, poems, reply, claims=None):
             {"Put":{"TableName":poems.name,"Item":typed(item),"ConditionExpression":"attribute_not_exists(id)"}},
             {"Put":{"TableName":engagement.name,"Item":typed({"poemId":poem_id,"entry":"PUBLISH#"+claims["sub"]}),
                     "ConditionExpression":"attribute_not_exists(#e)","ExpressionAttributeNames":{"#e":"entry"}}},
-            {"Update":{"TableName":accounts.name,"Key":typed({"id":claims["sub"]}),
+            {"Update":policy_guard({"TableName":accounts.name,"Key":typed({"id":claims["sub"]}),
                        "UpdateExpression":"ADD xp :xp","ConditionExpression":"attribute_exists(verifiedAt)",
-                       "ExpressionAttributeValues":typed({":xp":15})}},
+                       "ExpressionAttributeValues":typed({":xp":15})})},
         ])
     except ClientError as error:
         if error.response["Error"]["Code"] != "TransactionCanceledException":

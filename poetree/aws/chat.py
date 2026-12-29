@@ -135,7 +135,7 @@ def chat_request(event, member, reply):
         object_key = "chat/" + image_id + ".jpg"
         image_store.put_object(Bucket=os.environ["CHAT_BUCKET"], Key=object_key, Body=content,
                                ContentType="image/jpeg", ServerSideEncryption="AES256")
-        actions = [recipient_condition(member, profile), {"Put": {"TableName": messages.name,
+        actions = [recipient_condition(member, profile, require_policy=True), {"Put": {"TableName": messages.name,
             "Item": typed_values({**key("A#" + image_id), "authorId": member, "object": object_key})}}]
         if other:
             actions.append(recipient_condition(other, recipient, member, None if existing_dm else "dmPolicy"))
@@ -175,7 +175,7 @@ def chat_request(event, member, reply):
     actions = [{"Put": {"TableName": messages.name, "Item": typed(item),
                        "ConditionExpression": "attribute_not_exists(#entry)",
                        "ExpressionAttributeNames": {"#entry": "entry"}}} for item in (message, receipt)]
-    actions.append(recipient_condition(member, profile))
+    actions.append(recipient_condition(member, profile, require_policy=True))
     if group:
         actions.append({"ConditionCheck": {"TableName": messages.name, "Key": typed(key("META")),
             "ConditionExpression": "contains(members, :member)", "ExpressionAttributeValues": typed({":member": member})}})

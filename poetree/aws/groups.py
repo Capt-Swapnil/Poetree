@@ -29,7 +29,7 @@ def group_request(event, member, reply):
                        "thread": "U#" + member, "entry": "G#" + group_id, "groupId": group_id,
                    })}}]
         try:
-            actions.append(active_condition(member))
+            actions.append(active_condition(member, require_policy=route == "POST /groups" or payload.get("action") not in ("leave", "decline")))
             transaction_client.transact_write_items(TransactItems=actions)
         except ClientError as error:
             if error.response["Error"]["Code"] != "TransactionCanceledException":
@@ -117,7 +117,7 @@ def group_request(event, member, reply):
             actions.append(check)
         if action == "invite":
             actions.append(recipient_condition(target, recipient, member, "groupInvites"))
-        actions.append(active_condition(member))
+        actions.append(active_condition(member, require_policy=route == "POST /groups" or payload.get("action") not in ("leave", "decline")))
         try:
             transaction_client.transact_write_items(TransactItems=actions)
             return reply(200, saved=True)

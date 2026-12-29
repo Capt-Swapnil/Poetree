@@ -1,11 +1,25 @@
 import icons from "./icons.js";
+import { createPolicyAcceptance } from "./policy-acceptance.js";
+async function request(...args) {
+  try {
+    return await apiRequest(...args);
+  } catch (error) {
+    if (error.code === "POLICY_ACCEPTANCE_REQUIRED" && account) {
+      account.policyAcceptance = { required: true };
+      setTimeout(() => {
+        void policyAcceptance.open();
+      }, 0);
+    }
+    throw error;
+  }
+}
 import {
   countries,
   finishAuth,
   getAccount,
   hasBackend,
   hasSession,
-  request,
+  request as apiRequest,
   signOut,
   startAuth,
   settingsReturn,
@@ -432,6 +446,7 @@ async function loadAccount() {
     render();
     if (!account.country) countryCheck();
     else if (!account.setup) editProfile();
+    else if (account.policyAcceptance?.required) void policyAcceptance.open();
     else if (panel.open && panel.querySelector("#heading")?.textContent === "Account unavailable")
       panel.close();
   } catch (error) {
@@ -492,6 +507,7 @@ function saveProfile(profile) {
   return submitAccount("/profile", "PUT", profile, () => {
     panel.close();
     toast("Profile ready");
+    if (account.policyAcceptance?.required) void policyAcceptance.open();
   });
 }
 
@@ -731,6 +747,7 @@ function run(act) {
   const [a, v, ...extra] = act.split(":"),
     i = Number(v),
     p = item(i);
+  if (Object.hasOwn(policyAcceptance.actions, a)) return policyAcceptance.actions[a]();
   if (Object.hasOwn(poetry.actions, a)) return poetry.actions[a](v, extra.join(":"));
   if (Object.hasOwn(wallet.actions, a)) return wallet.actions[a](v, extra.join(":"));
   if (Object.hasOwn(liveChat.actions, a)) return liveChat.actions[a](v, extra.join(":"));
@@ -784,6 +801,7 @@ function run(act) {
             ? "<p>Verified country · " + safe(countryName(account.country)) + "</p>"
             : button("country", "Verify country", "list")) +
           button("edit", icon("Pencil") + "Edit profile", "list") +
+          button("reviewPolicies", "Policies and acknowledgements", "list") +
           button("wallet", leaves() + " Leaves", "list") +
           button(
             hasBackend ? "liveMembership" : "plus",
@@ -1064,6 +1082,8 @@ document.addEventListener("submit", (e) => {
     id = Number(f.dataset.id),
     body = get("body");
   switch (f.id) {
+    case "policy-acceptance":
+      return policyAcceptance.submit(f);
     case "lookup":
     case "search":
       query = f.id === "lookup" ? get("term") : $("#search input").value.trim();
@@ -1231,6 +1251,7 @@ const poetry = createPoetry({
   account: () => account,
   accountMenu: () => run("account"),
   verifyCountry: countryCheck,
+  policyGate: () => policyAcceptance.ensure(),
   goHome: () => navigate("Home", false),
   setLeaves: (value) => {
     if (account) account.leaves = value;
@@ -1264,6 +1285,7 @@ const liveChat = createChat({
   account: () => account,
   accountMenu: () => run("account"),
   verifyCountry: countryCheck,
+  policyGate: () => policyAcceptance.ensure(),
 });
 const liveCompetitions = createCompetitions({
   request,
@@ -1341,6 +1363,23 @@ const accountSettings = createAccountSettings({
     state = initial();
   },
 });
+const policyAcceptance = createPolicyAcceptance({
+  request,
+  safe,
+  button,
+  show,
+  panel,
+  account: () => account,
+  beforeOpen: () => {
+    poetry.capture();
+    liveChat.stop();
+  },
+  accepted: () => {
+    render();
+    toast("Policies acknowledged. You can publish and chat.");
+  },
+});
+
 document.addEventListener("input", (event) => {
   if (event.target.form?.id === "aws-search") discovery.capture(event.target.form);
   if (event.target.form?.id === "poem-studio") poetry.capture();

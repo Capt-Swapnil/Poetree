@@ -16,6 +16,7 @@ export function createPoetry({
   account,
   accountMenu,
   verifyCountry,
+  policyGate = () => true,
   goHome,
   setLeaves,
 }) {
@@ -536,6 +537,7 @@ export function createPoetry({
   function write(prompt = "") {
     if (!account()) return accountMenu();
     if (!account().country) return verifyCountry();
+    if (!policyGate()) return;
     promptText = prompt;
     review = false;
     drawStudio();

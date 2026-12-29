@@ -152,6 +152,7 @@ async function hiddenLine() {
     shuttingDown = false;
   const ids = [],
     reports = [];
+  const sentMessages = [];
   let signup,
     signupCreated = false;
   const resource = (id) =>
@@ -207,6 +208,100 @@ async function hiddenLine() {
     p.on("pageerror", (e) => errors.push(e.message));
     return p;
   }
+  async function acceptPolicies(p, checkGates = false) {
+    const form = p.locator("#policy-acceptance");
+    await form.waitFor();
+    assert.equal(await form.locator("input:checked").count(), 0);
+    assert.ok((await p.locator(".policy-draft").textContent()).includes("Drafts for review"));
+    const before = read(await call(p, "/account/policies"));
+    assert.equal(before.acceptance.required, true);
+    assert.equal(before.history.length, 0);
+    const payload = {
+      bundleVersion: before.catalog.bundleVersion,
+      contentHash: before.catalog.contentHash,
+      language: before.catalog.language,
+      agreeToTerms: true,
+      acknowledgePrivacy: true,
+    };
+    if (checkGates) {
+      const documentPage = await p.context().newPage();
+      for (const doc of before.catalog.documents) {
+        await documentPage.goto(new URL(doc.path, home).href);
+        await documentPage.locator("#" + doc.id + " h2").waitFor();
+        assert.ok(
+          (await documentPage.locator("main").textContent()).includes(
+            "not the final launch policies",
+          ),
+        );
+      }
+      await documentPage.close();
+      for (const [path, method] of [
+        ["/poems", "POST"],
+        ["/chat", "GET"],
+        ["/chat/r.cafe", "POST"],
+        ["/chat/r.cafe/images", "POST"],
+        ["/groups", "POST"],
+        ["/rooms", "POST"],
+        ["/poems/00000000-0000-4000-8000-000000000000/comments", "POST"],
+      ]) {
+        const blocked = await call(p, path, method, method === "POST" ? {} : undefined);
+        assert.equal(blocked.status, 428, path);
+        assert.equal(blocked.data.code, "POLICY_ACCEPTANCE_REQUIRED");
+      }
+      ok(await call(p, "/account/settings"));
+      ok(await api(p, cfg, "/poems"));
+      assert.equal(
+        (await call(p, "/account/policies", "POST", { ...payload, acknowledgePrivacy: false }))
+          .status,
+        400,
+      );
+      assert.equal(
+        (await call(p, "/account/policies", "POST", { ...payload, bundleVersion: "old" })).status,
+        409,
+      );
+      for (const width of [320, 390, 1440]) {
+        await p.setViewportSize({ width, height: 950 });
+        assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.ok(await form.evaluate((el) => el.scrollWidth <= el.clientWidth));
+      }
+      await p.setViewportSize({ width: 390, height: 950 });
+      await p.screenshot({ path: join(screenshotDir, "poetree-policy-acceptance-mobile.png") });
+    }
+    await form.locator("[name=agreeToTerms]").check();
+    await form.locator("[name=acknowledgePrivacy]").check();
+    await form.locator("button[type=submit]").click();
+    await p.locator("dialog:not([open])").waitFor({ state: "attached" });
+    const saved = read(await call(p, "/account/policies"));
+    assert.equal(saved.acceptance.required, false);
+    assert.equal(saved.history.length, 1);
+    assert.equal(saved.history[0].contentHash, before.catalog.contentHash);
+    assert.ok(Number.isFinite(Date.parse(saved.acceptance.acceptedAt)));
+    const retry = read(
+      await call(p, "/account/policies", "POST", { ...payload, acceptedAt: "forged" }),
+    );
+    assert.equal(retry.acceptance.acceptedAt, saved.acceptance.acceptedAt);
+    assert.equal(read(await call(p, "/account/policies")).history.length, 1);
+    ok(await call(p, "/chat"));
+    if (checkGates) {
+      const member = read(await call(p, "/account")).id;
+      const id = require("node:crypto").randomUUID();
+      sentMessages.push({ member, id, thread: "r.cafe" });
+      ok(
+        await call(p, "/chat/r.cafe", "POST", {
+          id,
+          body: "Disposable policy acceptance QA message.",
+          createdAt: new Date().toISOString(),
+        }),
+      );
+      const row = read(await call(p, "/chat/r.cafe")).messages.find((item) => item.id === id);
+      assert.equal(row.authorId, member);
+      sentMessages.at(-1).entry = row.entry;
+    }
+    if (checkGates)
+      console.log(
+        "PASS deployed policy gates, unchecked acknowledgements, stale-version rejection, server receipt, idempotent retry, chat access and 320/390/1440px layouts.",
+      );
+  }
   async function close(p) {
     if (await p.locator("dialog[open]").count())
       await p.getByRole("button", { name: "Close", exact: true }).click();
@@ -249,6 +344,7 @@ async function hiddenLine() {
       await signIn(p, signup, cfg.loginOrigin);
       await p.locator("#verify-country button.primary").click();
       await p.locator("#edit [data-a=skip]").click();
+      await acceptPolicies(p, true);
       await p.locator("dialog:not([open])").waitFor({ state: "attached" });
       const originalId = signup.id;
       await p.reload();
@@ -332,6 +428,7 @@ async function hiddenLine() {
       await p.locator("#verify-country button.primary").click();
       await p.locator("#edit").waitFor();
       await p.locator("#edit [data-a=skip]").click();
+      await acceptPolicies(p, true);
       await p.locator("dialog:not([open])").waitFor({ state: "attached" });
       account = read(await call(p, "/account"));
       assert.equal(account.photo, "");
@@ -361,6 +458,7 @@ async function hiddenLine() {
     await signIn(admin, moderator, cfg.loginOrigin);
     await admin.locator("#verify-country button.primary").click();
     await admin.locator("#edit [data-a=skip]").click();
+    await acceptPolicies(admin);
     await admin.locator("dialog:not([open])").waitFor({ state: "attached" });
     assert.equal((await call(p, "/admin/accounts/" + moderator.id)).status, 403);
     await close(p);
@@ -521,6 +619,15 @@ async function hiddenLine() {
       if (meta) drop(chat, { thread: { S: "REPORTS" }, entry: meta.queueEntry });
       for (const row of rows) drop(chat, { thread: row.thread, entry: row.entry });
     }
+    for (const sent of sentMessages) {
+      drop(chat, { thread: { S: sent.thread }, entry: { S: "R#" + sent.member + "#" + sent.id } });
+      if (!sent.entry) {
+        sent.entry = query(chat, "thread", sent.thread).find(
+          (row) => row.id?.S === sent.id && row.authorId?.S === sent.member,
+        )?.entry.S;
+      }
+      if (sent.entry) drop(chat, { thread: { S: sent.thread }, entry: { S: sent.entry } });
+    }
     for (const id of ids) {
       const row = aws("dynamodb", "get-item", {
         TableName: poemTable,
@@ -539,6 +646,7 @@ async function hiddenLine() {
         "ACCOUNTRECEIPT#" + u.id,
         "REPORTER#" + u.id,
         "REPORTLIMIT#" + u.id,
+        "POLICYACCEPT#" + u.id,
       ])
         for (const row of query(chat, "thread", thread))
           drop(chat, { thread: row.thread, entry: row.entry });

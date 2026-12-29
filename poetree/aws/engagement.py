@@ -98,7 +98,11 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
     def transact(actions):
         try:
             if not any("Update" in action and action["Update"]["TableName"] == accounts.name for action in actions):
-                actions.append(active_condition(member))
+                actions.append(active_condition(member, require_policy=route == "POST /poems/{id}/comments"))
+            if route == "POST /poems/{id}/comments":
+                for action in actions:
+                    if "Update" in action and action["Update"]["TableName"] == accounts.name:
+                        policy_guard(action["Update"])
             transaction_client.transact_write_items(TransactItems=actions)
             return True
         except ClientError as error:
