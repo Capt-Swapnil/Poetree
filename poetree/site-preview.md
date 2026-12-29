@@ -18,7 +18,7 @@ Verified after deployment:
 - The published archive includes the policy drafts, account moderation module, account settings and public AWS configuration.
 - Native Sites deployment reports succeeded and the current metadata confirms owner-private access.
 
-The 58 local safety tests and live AWS moderation/spam/image tests were completed for the unchanged application code before this hosting migration. A complete browser login/moderation session on the new private origin still requires signing in with the Site-owning ChatGPT account, then a Poetree account. Only a separately authorized moderator account sees Account moderation. No new member was granted moderator privileges during deployment.
+Deployed signup, initial login, country verification, optional profile skipping, fixture logout/login, account/content moderation and policy assertions were checked in phases on 2026-12-28–29. See [the acceptance report](tests/deployed-acceptance-qa.md) for exact evidence, test-harness fixes and limits. The local suite now has 64 passing tests. The interactive ChatGPT sign-in gate was not automated. After the testing credential was rotated, the host returned HTTP 401 to the replacement token, so a complete final post-rotation automated replay remains unverified. No moderator fixture access was retained.
 
 Open `/policies.html` after the private Site sign-in to read the policy drafts. They remain drafts: operator/contact details, guardian consent and age-specific safeguards are unfinished. This deployment is not a public all-ages launch.
 

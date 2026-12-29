@@ -1,5 +1,5 @@
 {
- "files": {"includes": ["dist/src/**", "tests/**", "!!dist/src/icons.js"]},
+ "files": {"includes": ["dist/src/**", "tests/**", "qa/**", "!!dist/src/icons.js"]},
  "formatter": {"enabled": true, "indentStyle":"space","indentWidth":2,"lineWidth":100},
  "linter": {"enabled":true,"rules":{"preset":"recommended"}}
 }

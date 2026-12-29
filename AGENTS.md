@@ -16,6 +16,7 @@ Run the following from `poetree/` with Python 3 and Node.js 22 or newer installe
 - `python -m pip install Pillow==13.0.0` installs the pinned decoder for the image safety unit tests. The static website still needs no dependencies. AWS deployment builds a separate Linux/Python 3.13 layer with `python aws/build-image-layer.py <absolute-output.zip>`; `node aws/deploy.mjs` builds/uploads it automatically using pip and the existing private bucket.
 - `npx --yes @biomejs/biome@2.6.12 format --write dist/src tests` installs and runs the formatter.
 - `npx --yes @biomejs/biome@2.6.12 lint dist/src tests` installs and runs the linter.
+- Optional deployed browser QA uses `node qa/deployed-flow.cjs` with Playwright 1.66.1 installed outside the repository, Chrome and trusted AWS credentials. Exact PowerShell installation commands, environment settings, hidden token/code input and disposable-fixture cleanup are documented in `poetree/qa/README.md`. These live checks are separate from the default unit test commands.
 
 Useful repository checks include:
 
