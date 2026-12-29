@@ -2,7 +2,7 @@
 
 Site: https://poetree-reading-room.guidingborage64.chatgpt.site
 
-Dates: 2026-12-28 through 2026-12-29. Application feature assertions passed in separate phases using disposable accounts. There was not a single uninterrupted successful full-suite run; the final post-rotation replay was blocked by private-host token access. Keep that distinction when describing the result.
+Dates: 2026-12-28 through 2026-12-29. The original application assertions passed in separate phases. On 2026-12-29 replacement-token access recovered and the complete fixture-mode moderation/policy suite passed in one run. The earlier real-email signup check remains separate. See [private token recovery](private-token-recovery-qa.md) for the access probes and regression checks.
 
 ## Confirmed application behavior
 
@@ -20,13 +20,13 @@ The initial failures were automation assumptions: selecting the signed-in accoun
 
 The reusable `qa/deployed-flow.cjs` now handles these cases. It verifies the policy redirect with an authenticated same-origin request and then opens its canonical target with a fresh authorized header. It never follows a redirect with the private testing token. Routes are drained before closing the browser; route failures produce generic messages, and failure formatting redacts OAuth query strings, authorization and cookie headers.
 
-A shutdown diagnostic exposed a private testing header in tool output. The testing token was rotated through the supported Sites tool immediately afterward. The same saved private Site version was republished successfully, with no application source or audience change. Native Sites confirms owner-private access, but subsequent requests using the newly returned token received HTTP 401. A final successful automated replay after that rotation is therefore unverified. Do not weaken the Site audience or treat the host's 401 as a Poetree credential failure.
+A shutdown diagnostic exposed a private testing header in tool output. The testing token was rotated through the supported Sites tool immediately afterward. The same saved private Site version was republished successfully, with no application source or audience change. The replacement initially received HTTP 401; on the later recovery check it returned HTTP 200 while anonymous and invalid-token requests stayed blocked. The complete fixture-mode replay then passed. No Site audience change or additional credential rotation was needed for recovery. Do not weaken Site sharing to address a hosting-token failure.
 
 The interactive ChatGPT account-selection/sign-in gate was not automated. Access to the private Site still requires the owning ChatGPT account for normal browsing. The application assertions above used the testing token explicitly authorized by the requester.
 
 ## Validation and cleanup
 
-- Local validation: 10 Node tests and 54 Python tests passed (64 total). QA JavaScript syntax and formatting checks passed.
+- Current local validation: 15 Node tests and 54 Python tests passed (69 total). QA JavaScript syntax and formatting checks passed.
 - Fixture Cognito accounts and account-table records were checked after cleanup: zero remained. Known test poems, report/evidence records, counters, receipts, search records, notices and ledger rows were removed by fixture ID.
 - Generated passwords, real email addresses, verification codes and private testing tokens are excluded from GitHub. The screenshots contain disposable account information only.
 - No website application-code fix was required by these checks. The committed changes are the reusable test runner, navigation/security regression tests, documentation and evidence.

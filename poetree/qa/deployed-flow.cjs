@@ -1,4 +1,5 @@
 const { appReturn, policyReturn, redactError } = require("./navigation.cjs");
+const { waitForPrivateAccess } = require("./private-access.cjs");
 const { chromium } = require("playwright");
 const { randomBytes } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
@@ -139,16 +140,12 @@ async function hiddenLine() {
   const config = JSON.parse(await hiddenLine()),
     token = config.token;
   assert.ok(token);
-  const access = await fetch(home, {
-    headers: { "OAI-Sites-Authorization": "Bearer " + token },
-    redirect: "manual",
+  await waitForPrivateAccess({
+    home,
+    token,
+    onRetry: () =>
+      console.log("Private Site returned HTTP 401; waiting within the 60-second retry window."),
   });
-  if (access.status !== 200)
-    throw Error(
-      "Private Site access check returned HTTP " +
-        access.status +
-        ". Confirm authorized token access before running browser checks.",
-    );
   const cfg = (await import(cfgPath)).default,
     browser = await chromium.launch({ channel: "chrome" });
   let failed,
