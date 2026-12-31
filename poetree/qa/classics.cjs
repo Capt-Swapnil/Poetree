@@ -56,22 +56,21 @@ let browser,
       if (output && width === 1440)
         await page.screenshot({ path: join(output, "poetree-classics-desktop.png") });
       for (const poem of classicPoems) {
-        await page
-          .locator('[data-a="readClassic:' + poem.id + '"]')
-          .first()
-          .click();
-        await page.locator(".classic-reader").waitFor();
-        assert.deepEqual(await page.locator(".classic-verse p").allTextContents(), poem.stanzas);
-        assert.ok(
-          (await page.locator(".classic-reader-author").textContent()).includes(poem.author),
+        const article = page.locator('[data-classic="' + poem.id + '"]');
+        assert.deepEqual(await article.locator(".classic-verse p").allTextContents(), poem.stanzas);
+        assert.ok((await article.locator(".classic-author").textContent()).includes(poem.author));
+        assert.equal(
+          await article.locator(".classic-source > a").getAttribute("href"),
+          poem.source,
         );
-        assert.equal(await page.locator(".classic-source > a").getAttribute("href"), poem.source);
-        assert.equal(await page.locator('dialog [data-a^="likePoem:"]').count(), 0);
+        assert.equal(
+          await article.getByRole("button", { name: "Read poem", exact: true }).count(),
+          0,
+        );
+        await article.locator(".classic-like").waitFor();
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        assert.ok(await page.locator("dialog").evaluate((el) => el.scrollWidth <= el.clientWidth));
         if (output && width === 390 && poem.id === "wordsworth-daffodils")
           await page.screenshot({ path: join(output, "poetree-classic-reader-mobile.png") });
-        await page.keyboard.press("Escape");
       }
       await page.locator("#classic-search input").fill("autumn");
       await page.locator("#classic-search select").selectOption("Charles Dickens");
@@ -86,15 +85,14 @@ let browser,
     stage = "classic direct link";
     await page.goto(home + "#classic-keats-bright-star", { waitUntil: "domcontentloaded" });
     await page
-      .locator("dialog")
+      .locator('[data-classic="keats-bright-star"]')
       .getByRole("heading", { name: "Bright Star", exact: true })
       .waitFor();
-    await page.keyboard.press("Escape");
     await page.locator('#left [data-a="nav:Explore"]').click();
     await page.getByText("Newest poems first", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      "PASS four complete attributed classics, sources, search/author filtering, mobile Menu, direct links, Escape and 320/390/1440px layouts; newest-member-poem Explore preserved.",
+      "PASS four complete inline classics, source credits, engagement controls, search/author filtering, mobile Menu, direct links and 320/390/1440px layouts; newest-member-poem Explore preserved.",
     );
   } catch (error) {
     console.error(

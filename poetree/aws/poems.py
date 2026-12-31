@@ -90,11 +90,11 @@ def poem_request(event, accounts, poems, reply, claims=None):
             return reply(200, poems=[], cursor=next_cursor)
         snapshot = database.batch_get_item(RequestItems={poems.name: {
             "Keys": [{"id": item["id"]} for item in items],
-            "ProjectionExpression": "id, likeCount, commentCount, #hidden",
+            "ProjectionExpression": "id, body, likeCount, commentCount, #hidden",
             "ExpressionAttributeNames": {"#hidden": "hidden"},
             "ConsistentRead": True,
         }})
-        counts = {item["id"]: engagement_counts(item) for item in snapshot["Responses"][poems.name] if not item.get("hidden")}
+        counts = {item["id"]: {**engagement_counts(item), "body": item["body"]} for item in snapshot["Responses"][poems.name] if not item.get("hidden")}
         return reply(200, poems=[
             {**poem_fields(item), **counts.get(item["id"], {})}
             for item in items if item["id"] in counts

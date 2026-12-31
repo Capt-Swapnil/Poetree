@@ -53,7 +53,7 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
                      **engagement_counts(poem))
 
     member = claims["sub"]
-    if contact_blocked(member, poem["authorId"]):
+    if poem.get("kind") != "classic" and contact_blocked(member, poem["authorId"]):
         return reply(403, error="Interaction is unavailable between these accounts.")
     like_key = "L#" + member
     if route == "GET /poems/{id}/like":
@@ -138,9 +138,9 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
             if after < 0:
                 return reply(409, error="Like state changed. Refresh and try again.")
             actions = [change, update_count]
-            if before:
+            if before and current_poem.get("kind") != "classic":
                 actions.append({"Delete": {"TableName": messages.name, "Key": typed(ranking_key(poem_id, before))}})
-            if after:
+            if after and current_poem.get("kind") != "classic":
                 actions.append({"Put": {"TableName": messages.name, "Item": typed(ranking_record(current_poem, after))}})
             if transact(actions):
                 return reply(200, liked=liked, **latest_counts())

@@ -2,6 +2,7 @@
 export const classicPoems = [
   {
     id: "wordsworth-daffodils",
+    engagementId: "dc6d295d-dbbd-40a0-9c57-0208717ab882",
     title: "I Wandered Lonely as a Cloud",
     author: "William Wordsworth",
     language: "English",
@@ -20,6 +21,7 @@ export const classicPoems = [
   },
   {
     id: "dickens-autumn-leaves",
+    engagementId: "51cccb4c-d458-45e6-b438-9016b626ca81",
     title: "Autumn Leaves",
     author: "Charles Dickens",
     language: "English",
@@ -36,6 +38,7 @@ export const classicPoems = [
   },
   {
     id: "keats-bright-star",
+    engagementId: "e42b96de-a5b7-45cf-912c-a92760345a92",
     title: "Bright Star",
     author: "John Keats",
     language: "English",
@@ -53,6 +56,7 @@ export const classicPoems = [
   },
   {
     id: "dickinson-hope",
+    engagementId: "be262dda-c8c3-429d-a1da-76f5d1e2f628",
     title: "Hope",
     author: "Emily Dickinson",
     language: "English",

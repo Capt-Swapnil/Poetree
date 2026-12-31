@@ -2288,11 +2288,24 @@ dialog #toast {
 }
 .classic-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 .classic-card {
   padding: 24px;
+  scroll-margin-top: 90px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.classic-card .form {
+  margin-top: 20px;
+}
+.classic-discussion {
+  margin-top: 24px;
+}
+.classic-like[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--green);
 }
 .classic-card h2 {
   font: 400 25px / 1.3 var(--serif);

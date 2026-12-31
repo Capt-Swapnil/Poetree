@@ -202,13 +202,13 @@ export function createDiscovery({ request, button, safe, redraw, reveal, account
               '</small></header><h2 dir="auto">' +
               button("readPoem:" + item.id, safe(item.title)) +
               '</h2><p class="poem-excerpt" dir="auto">' +
-              safe(item.excerpt) +
+              safe(item.body ?? item.excerpt) +
               '</p><div class="poem-themes">' +
               (item.themes || [])
                 .map((tag) => "<span>" + safe(poemThemes[tag] || tag) + "</span>")
                 .join("") +
               "</div>" +
-              button("readPoem:" + item.id, "Read poem", "outline") +
+              button("readComments:" + item.id, "Comments and details", "outline") +
               "</article>"
             : '<article class="card box poet-search-result"><h2>' +
               button("publicProfile:" + item.id, safe(item.name)) +

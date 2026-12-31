@@ -98,7 +98,7 @@ def notification_stream(event, _context):
                 "hostId":new["hostId"],"stamp":stamp})
         elif new.get("poemId") and (entry.startswith("L#") or entry.startswith("C#")) and record["eventName"]=="INSERT":
             poem=poems.get_item(Key={"id":new["poemId"]},ConsistentRead=True).get("Item")
-            if poem:
+            if poem and poem.get("kind") != "classic":
                 actor=entry[2:] if entry.startswith("L#") else new["authorId"]
                 kind="like" if entry.startswith("L#") else "comment"
                 deliver(poem["authorId"],actor,kind,"liked your poem" if kind=="like" else "commented on your poem",

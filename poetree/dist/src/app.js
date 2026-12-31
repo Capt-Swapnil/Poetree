@@ -245,6 +245,7 @@ function post(p) {
  <div class="reactions">${commands}</div></article>`;
 }
 function render() {
+  classics.capture();
   top();
   right();
   if (page === "Classics") {
@@ -765,6 +766,7 @@ function run(act) {
   if (Object.hasOwn(discovery.actions, a)) return discovery.actions[a](v);
   if (Object.hasOwn(accountSettings.actions, a)) return accountSettings.actions[a](v);
   if (Object.hasOwn(accountModeration.actions, a)) return accountModeration.actions[a](v);
+  if (Object.hasOwn(classics.actions, a)) return classics.actions[a](v);
   switch (a) {
     case "readClassic":
       return classics.open(v);
@@ -1093,6 +1095,7 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("submit", (e) => {
   e.preventDefault();
+  if (e.target.matches("form[data-classic-comment]")) return classics.postComment(e.target);
   const f = e.target,
     fd = new FormData(f),
     get = (n) => String(fd.get(n) || "").trim(),
@@ -1405,10 +1408,17 @@ const policyAcceptance = createPolicyAcceptance({
 const classics = createClassics({
   safe,
   button,
-  show,
-  beforeOpen: () => {
-    poetry.capture();
-    liveChat.stop();
+  request,
+  enabled: hasBackend,
+  account: () => account,
+  accountMenu: () => run("account"),
+  verifyCountry: countryCheck,
+  policyGate: () => policyAcceptance.ensure(),
+  toast,
+  navigate: () => run("nav:Classics"),
+  setLeaves: (leaves) => {
+    if (account) account.leaves = leaves;
+    render();
   },
 });
 const feedback = createFeedback({

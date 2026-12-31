@@ -32,7 +32,7 @@ class SearchTests(unittest.TestCase):
             "Key": Field, "Attr": Field,
             "poems": SimpleNamespace(name="poems"), "table": SimpleNamespace(name="accounts"),
             "messages": SimpleNamespace(query=self.query), "database": SimpleNamespace(batch_get_item=self.batch),
-            "poem_fields": lambda item: {"id": item["id"], "title": item["title"]},
+            "poem_fields": lambda item, full=False: {"id": item["id"], "title": item["title"]},
             "progression": lambda item: {"level": 1},
         })
 

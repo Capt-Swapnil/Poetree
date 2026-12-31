@@ -145,7 +145,7 @@ export function createPoetry({
     return `<article class="card poem-card">
       <header class="poem-byline">${author(poem)}<small>${safe(poem.language)} · ${date.format(new Date(poem.createdAt))}</small></header>
       <h2 dir="auto">${button("readPoem:" + poem.id, safe(poem.title))}</h2>
-      <p class="poem-excerpt" dir="auto">${safe(poem.excerpt)}</p>
+      <p class="poem-excerpt" dir="auto">${safe(poem.body ?? poem.excerpt)}</p>
       <div class="poem-themes">${(poem.themes || []).map((tag) => "<span>" + safe(poemThemes[tag] || tag) + "</span>").join("")}</div>
       <div class="poem-actions">
         ${likeButton(poem)}

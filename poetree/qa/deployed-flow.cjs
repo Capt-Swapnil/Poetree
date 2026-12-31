@@ -1,5 +1,6 @@
 const { appReturn, policyReturn, redactError } = require("./navigation.cjs");
 const { waitForPrivateAccess } = require("./private-access.cjs");
+const { classicEngagement, cleanupClassicEngagement } = require("./classic-engagement.cjs");
 const { chromium } = require("playwright");
 const { randomBytes } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
@@ -73,7 +74,7 @@ function fixture() {
 }
 async function signIn(page, member, loginOrigin) {
   await page.goto(home);
-  await page.locator("[data-a=account]").click();
+  await page.locator("#top [data-a=account]").click();
   await page.locator("[data-a=login]").click();
   await page.waitForURL((url) => url.origin === loginOrigin && url.pathname === "/login");
   await page.locator("input[name=username]:visible").first().fill(member.name);
@@ -177,6 +178,9 @@ async function hiddenLine() {
   });
   const cfg = (await import(cfgPath)).default,
     browser = await chromium.launch({ channel: "chrome" });
+  const { classicPoems } = await import(
+    require("node:url").pathToFileURL(join(__dirname, "../dist/src/classics-data.js"))
+  );
   let failed,
     shuttingDown = false;
   const ids = [],
@@ -276,6 +280,7 @@ async function hiddenLine() {
         ["/groups", "POST"],
         ["/rooms", "POST"],
         ["/poems/00000000-0000-4000-8000-000000000000/comments", "POST"],
+        ["/poems/" + classicPoems[0].engagementId + "/comments", "POST"],
       ]) {
         const blocked = await call(p, path, method, method === "POST" ? {} : undefined);
         assert.equal(blocked.status, 428, path);
@@ -349,7 +354,7 @@ async function hiddenLine() {
   }
   async function login(p, u, wrong = false) {
     await close(p);
-    await p.locator("[data-a=account]").click();
+    await p.locator("#top [data-a=account]").click();
     await p.locator("dialog [data-a=login]").click();
     await p.waitForURL((url) => url.origin === cfg.loginOrigin && url.pathname === "/login");
     if (wrong) {
@@ -406,7 +411,7 @@ async function hiddenLine() {
       if (existing.Users.length)
         throw Error("The QA email already belongs to an account; choose another.");
       await p.goto(home);
-      await p.locator("[data-a=account]").click();
+      await p.locator("#top [data-a=account]").click();
       await p.locator("dialog [data-a=signup]").click();
       await p.waitForURL((url) => url.origin === cfg.loginOrigin && url.pathname === "/signup");
       signup = {
@@ -589,6 +594,18 @@ async function hiddenLine() {
     console.log(
       "PASS deployed content-report queue, hide/restore decisions, private evidence and public poem visibility.",
     );
+    await close(admin);
+    await classicEngagement({
+      p,
+      admin,
+      call,
+      read,
+      home,
+      poems: classicPoems,
+      reports,
+      anonymous: (path, method = "GET", body) => api(p, cfg, path, method, body, false),
+      output: join(screenshotDir, "poetree-classic-engagement-mobile.png"),
+    });
     const policy = await page(320);
     await policy.goto(home);
     assert.equal(
@@ -654,6 +671,13 @@ async function hiddenLine() {
       }
     }
 
+    cleanupClassicEngagement({
+      aws,
+      poems: classicPoems,
+      engagementTable: engage,
+      poemTable,
+      users,
+    });
     for (const id of reports) {
       const rows = query(chat, "thread", "REPORT#" + id),
         meta = rows.find((row) => row.entry.S === "META");

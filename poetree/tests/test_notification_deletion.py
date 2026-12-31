@@ -45,6 +45,12 @@ class NotificationDeletionTests(unittest.TestCase):
         self.deliver()
         self.assertEqual([row["recipient"] for row in self.saved], ["recipient"])
 
+    def test_classic_engagement_does_not_notify_a_historical_author(self):
+        self.api["notification_stream"].__globals__["poems"] = SimpleNamespace(get_item=lambda **kw: {"Item": {"kind": "classic", "authorId": "poetree-classics"}})
+        self.api["notification_stream"]({"Records": [{"eventID": "classic-like", "eventName": "INSERT", "dynamodb": {
+            "ApproximateCreationDateTime": 1000, "NewImage": {"poemId": "classic", "entry": "L#sender"}}}]}, None)
+        self.assertEqual(self.saved, [])
+
     def test_deleted_sender_does_not_recreate_notifications(self):
         self.active.remove("sender")
         self.deliver()

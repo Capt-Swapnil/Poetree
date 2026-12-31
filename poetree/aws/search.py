@@ -114,7 +114,7 @@ def search_request(event, reply):
                 if kind == "poems":
                     if (language and document["languageKey"] != language) or (theme and theme not in document["themes"]):
                         continue
-                    results.append(poem_fields(item))
+                    results.append(poem_fields(item, full=True))
                 else:
                     results.append({"id": item["id"], "name": item.get("name") or "Poetree member", "country": item.get("country"),
                                     "bio": item.get("bio", ""), "followerCount": int(item.get("followerCount", 0)),
