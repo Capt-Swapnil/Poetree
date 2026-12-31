@@ -1,4 +1,5 @@
 import icons from "./icons.js";
+import { createFeedback } from "./feedback.js";
 import { createPolicyAcceptance } from "./policy-acceptance.js";
 async function request(...args) {
   try {
@@ -758,6 +759,10 @@ function run(act) {
   if (Object.hasOwn(accountSettings.actions, a)) return accountSettings.actions[a](v);
   if (Object.hasOwn(accountModeration.actions, a)) return accountModeration.actions[a](v);
   switch (a) {
+    case "feedback":
+      return feedback.open();
+    case "copyFeedback":
+      return feedback.copy();
     case "latestPoems":
       homeSection = "latest";
       render();
@@ -1082,6 +1087,8 @@ document.addEventListener("submit", (e) => {
     id = Number(f.dataset.id),
     body = get("body");
   switch (f.id) {
+    case "feedback-form":
+      return feedback.prepare(f);
     case "policy-acceptance":
       return policyAcceptance.submit(f);
     case "lookup":
@@ -1379,6 +1386,20 @@ const policyAcceptance = createPolicyAcceptance({
     toast("Policies acknowledged. You can publish and chat.");
   },
 });
+
+const feedback = createFeedback({
+  show,
+  safe,
+  button,
+  panel,
+  toast,
+  beforeOpen: () => {
+    poetry.capture();
+    liveChat.stop();
+  },
+});
+const feedbackButton = $("#feedback-button");
+if (feedbackButton) feedbackButton.disabled = false;
 
 document.addEventListener("input", (event) => {
   if (event.target.form?.id === "aws-search") discovery.capture(event.target.form);

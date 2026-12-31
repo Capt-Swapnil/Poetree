@@ -1,0 +1,7 @@
+# Beta feedback
+
+The floating Feedback button opens a form for a bug report or suggestion without requiring a Poetree account. It prepares a mailto draft addressed only to `poetreecaptain@gmail.com`. The tester reviews the draft and presses Send in their email app. They can attach screenshots there or expand the copy fallback and paste the text into Gmail or another mail client. The interface does not report an email as sent.
+
+Only the entered title/details, category and sanitized page origin/path are included. URL queries, hashes and embedded URL credentials are excluded, so OAuth codes and hash-based chat references are not automatically added. No feedback database, sending service or additional AWS resource is introduced. Opening the dialog preserves the current poem draft and stops chat polling from replacing the screen.
+
+Validation: 21 Node tests pass, including multilingual mailto encoding, recipient handling, required text/length limits, subject line-break normalization and URL context sanitization. `node qa/feedback.cjs` passed live on the password-protected AWS preview at 320, 390 and 1440px. It checked both categories, native required-field validation, encoded draft links, literal HTML-like text, the expandable copy fallback, Escape and horizontal overflow. No email was sent and no test accounts were created. Screenshots are in `previews/poetree-feedback-mobile.png` and `previews/poetree-feedback-desktop.png`.

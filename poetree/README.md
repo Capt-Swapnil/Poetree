@@ -6,6 +6,8 @@ The current [password-protected preview](https://d1mcukhvhu108g.cloudfront.net) 
 
 Support, privacy requests and moderation appeals: [poetreecaptain@gmail.com](mailto:poetreecaptain@gmail.com). Account emails use Cognito's default sender with this address as Reply-To.
 
+The floating Feedback button lets beta testers prepare a bug report or suggestion for this inbox. It opens a prefilled email draft for the tester to review and send, with a copyable fallback. It works without a Poetree login, uses no additional AWS service, and excludes URL queries, hashes and embedded credentials from the included page context. Screenshots can be attached in the tester's email app.
+
 ## Safety controls and policy drafts
 
 Moderators can open My account → Account moderation, find a stable poet ID, or review an author directly from a content report. Account actions require authentication within five minutes, a 10–1,000 character reason and the current revision. A suspension lasts 1–720 hours; a ban is indefinite until restored. Reviews are saved privately with moderator ID, timestamp and reason. Moderators cannot restrict themselves or other moderators; an AWS operator must review moderator access separately. Restoring access or expiry requires fresh sign-in because earlier app sessions remain revoked. Restrictions apply to the existing account, not to the ability to register another account. Existing public content remains visible until separately hidden through content moderation. Reports against restricted authors remain supported.
