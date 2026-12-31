@@ -14,7 +14,9 @@ export function createClassics({
   enabled,
 }) {
   let query = "",
-    author = "all";
+    author = "all",
+    draftQuery = "",
+    draftAuthor = "all";
   const records = new Map(),
     drafts = new Map(),
     pending = new Set();
@@ -208,12 +210,12 @@ export function createClassics({
     const found = findClassics(query, author);
     return (
       '<header class="reading-room-header"><p class="classic-label">Poetree Classics</p><h1>A little room for the greats</h1><p>Read public-domain poetry from historic editions, selected and credited by Poetree.</p></header><form id="classic-search" class="card box classic-search" role="search"><label>Search classic poetry<input name="query" type="search" value="' +
-      safe(query) +
+      safe(draftQuery) +
       '" placeholder="Poem, poet or theme"></label><label>Poet<select name="author"><option value="all">All poets</option>' +
       [...new Set(classicPoems.map((p) => p.author))]
         .map(
           (name) =>
-            "<option" + (name === author ? " selected" : "") + ">" + safe(name) + "</option>",
+            "<option" + (name === draftAuthor ? " selected" : "") + ">" + safe(name) + "</option>",
         )
         .join("") +
       '</select></label><button class="primary" type="submit">Search classics</button></form><p class="classic-count" role="status">' +
@@ -344,20 +346,28 @@ export function createClassics({
       for (const field of form.elements) field.disabled = false;
     }
   }
-  function search(form) {
+  function captureSearch(form) {
     const fields = new FormData(form);
-    query = String(fields.get("query") || "").slice(0, 160);
-    author = String(fields.get("author") || "all");
+    draftQuery = String(fields.get("query") || "").slice(0, 160);
+    draftAuthor = String(fields.get("author") || "all");
+  }
+  function search(form) {
+    captureSearch(form);
+    query = draftQuery;
+    author = draftAuthor;
   }
   function reset() {
     query = "";
     author = "all";
+    draftQuery = "";
+    draftAuthor = "all";
   }
   return {
     html,
     homeHTML,
     open,
     search,
+    captureSearch,
     reset,
     capture,
     postComment,

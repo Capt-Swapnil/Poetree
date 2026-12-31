@@ -1,4 +1,4 @@
-# Private Netlify frontend
+# Netlify frontend access
 
 Primary URL: https://poetreecaptain.netlify.app
 
@@ -7,6 +7,10 @@ Site ID: `1e6875e1-5cd9-43aa-92de-8f4f0d2ca3cc`. The project is in the owner's N
 The frontend is static. Accounts, Cognito login, poems, messaging, images, moderation, policy receipts and other application data stay on the existing AWS backend. The new frontend origin is on Cognito's callback/logout and API CORS allowlists. The former AWS-hosted preview remains password-protected as a backup.
 
 ## Privacy gate
+
+The owner has enabled a public feedback beta. Set `POETREE_PUBLIC_BETA=true` in the production environment and redeploy to remove the shared website password. Only the exact server-controlled value `true` enables this mode; URL parameters and client headers cannot enable it. The edge middleware strips old browser Authorization headers and retains security/no-store/noindex headers. Cognito signup, email verification, login, account permissions, policy gates and moderation remain in AWS. No search indexing is enabled for this feedback beta.
+
+When the public flag is absent or not `true`, the private behavior below applies. To make a new deployment private again, remove/set the flag to `false` and redeploy with the existing verifier. Earlier private deploys and the AWS backup are separate; this is not an AWS password change.
 
 Netlify's built-in shared-password feature is not included in the Free plan. The repository supplies a server-side Edge Function on `/*` instead. It checks every page and asset, denies anonymous/incorrect credentials with 401, denies missing configuration with 503, and fails closed on runtime errors. It strips the preview Authorization header before serving static content and disables response caching. The same preview credentials remain stored in AWS SSM at `/poetree-web/private-preview`.
 
@@ -28,4 +32,6 @@ Netlify deploys are atomic and include the edge function. Confirm the returned d
 
 `node --test` includes the private-gate validation. Python backend checks keep their existing command. For authenticated browser checks, use the external Playwright setup in `qa/README.md`, then `node qa/deployed-flow.cjs` and `node qa/feedback.cjs`; both default to the new primary URL. The full runner creates disposable users and deletes them afterward; feedback checks create no accounts or emails. Preview credentials are read in memory and supplied only to approved preview origins.
 
-Policy snapshot `preview-2026-12-31-v1` identifies Netlify as the frontend host and preserves previous snapshots. Operator identity, operating country, child-account safeguards and final launch policies still need completion before a public beta.
+Policy snapshot `beta-2026-12-31-v2` discloses public-link access and preserves previous snapshots. It remains a draft: operator identity, operating country, child-account safeguards and final policies need completion for a general all-ages launch. Existing members must acknowledge the new version before publishing or chatting.
+
+For public-site browser QA, set `POETREE_QA_PUBLIC=1` along with `POETREE_QA_FIXTURE_ONLY=1`, then run `node qa/deployed-flow.cjs`. This mode supplies no preview credentials and tests normal Cognito login, policy gates and AWS permissions. `POETREE_QA_PUBLIC=1 node qa/classics.cjs` checks public reading without loading credentials from SSM.

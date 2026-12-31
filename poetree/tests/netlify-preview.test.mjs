@@ -3,6 +3,50 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import preview, { config } from "../netlify/edge-functions/private-preview.js";
 
+test("public beta removes only the site password and strips old browser credentials", async () => {
+  const previous = globalThis.Netlify;
+  globalThis.Netlify = {
+    env: { get: (key) => (key === "POETREE_PUBLIC_BETA" ? "true" : undefined) },
+  };
+  try {
+    for (const authorization of [undefined, "Basic old-browser-credential", "Bearer invalid"]) {
+      const result = await preview(
+        new Request("https://example.netlify.app/", {
+          headers: authorization ? { authorization } : {},
+        }),
+        {
+          next: async (request) => {
+            assert.equal(request.headers.get("authorization"), null);
+            return new Response("public beta");
+          },
+        },
+      );
+      assert.equal(result.status, 200);
+      assert.equal(await result.text(), "public beta");
+      assert.equal(result.headers.get("www-authenticate"), null);
+      assert.ok(result.headers.get("cache-control").includes("no-store"));
+    }
+  } finally {
+    globalThis.Netlify = previous;
+  }
+});
+
+test("a query or client header cannot enable public beta", async () => {
+  const previous = globalThis.Netlify;
+  globalThis.Netlify = { env: { get: () => undefined } };
+  try {
+    const result = await preview(
+      new Request("https://example.netlify.app/?POETREE_PUBLIC_BETA=true", {
+        headers: { POETREE_PUBLIC_BETA: "true" },
+      }),
+      { next: () => assert.fail("Must stay private without the operator setting") },
+    );
+    assert.equal(result.status, 503);
+  } finally {
+    globalThis.Netlify = previous;
+  }
+});
+
 test("Netlify gate denies missing configuration, anonymous requests and wrong credentials", async () => {
   const previous = globalThis.Netlify;
   let configured;

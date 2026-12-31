@@ -1,5 +1,6 @@
-// Runs outside the public dist directory. Missing configuration denies access.
+// Public feedback beta is an explicit operator setting; otherwise fail closed.
 export default async function privatePreview(request, context) {
+  const publicBeta = globalThis.Netlify?.env.get("POETREE_PUBLIC_BETA") === "true";
   const expected = globalThis.Netlify?.env.get("POETREE_PREVIEW_AUTH_SHA256");
   const headers = {
     "cache-control": "private, no-store",
@@ -9,14 +10,14 @@ export default async function privatePreview(request, context) {
     "x-frame-options": "DENY",
     "referrer-policy": "no-referrer",
   };
-  if (!expected || !/^[a-f0-9]{64}$/.test(expected))
+  if (!publicBeta && (!expected || !/^[a-f0-9]{64}$/.test(expected)))
     return new Response("This private preview is not configured yet.", { status: 503, headers });
   const authorization = request.headers.get("authorization") || "";
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(authorization));
   const digest = Array.from(new Uint8Array(bytes), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
-  if (digest !== expected)
+  if (!publicBeta && digest !== expected)
     return new Response(
       "Poetree is a private preview. Enter the preview credentials to continue.",
       {
@@ -40,5 +41,5 @@ export default async function privatePreview(request, context) {
   return response;
 }
 
-// No caching opt-in or error bypass: every request requires authentication.
+// No caching opt-in or runtime error bypass in either access mode.
 export const config = { path: "/*", onError: "fail" };

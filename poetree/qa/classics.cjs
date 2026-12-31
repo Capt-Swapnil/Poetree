@@ -12,28 +12,31 @@ let browser,
     const { classicPoems } = await import(
       pathToFileURL(join(__dirname, "../dist/src/classics-data.js"))
     );
-    const credentials = JSON.parse(
-      execFileSync(
-        "aws",
-        [
-          "ssm",
-          "get-parameter",
-          "--name",
-          "/poetree-web/private-preview",
-          "--with-decryption",
-          "--region",
-          "us-east-1",
-          "--query",
-          "Parameter.Value",
-          "--output",
-          "text",
-        ],
-        { encoding: "utf8" },
-      ),
-    );
+    const credentials =
+      process.env.POETREE_QA_PUBLIC === "1"
+        ? null
+        : JSON.parse(
+            execFileSync(
+              "aws",
+              [
+                "ssm",
+                "get-parameter",
+                "--name",
+                "/poetree-web/private-preview",
+                "--with-decryption",
+                "--region",
+                "us-east-1",
+                "--query",
+                "Parameter.Value",
+                "--output",
+                "text",
+              ],
+              { encoding: "utf8" },
+            ),
+          );
     browser = await chromium.launch({ channel: "chrome" });
     const context = await browser.newContext({
-      httpCredentials: { ...credentials, origin: new URL(home).origin },
+      ...(credentials ? { httpCredentials: { ...credentials, origin: new URL(home).origin } } : {}),
     });
     const page = await context.newPage();
     const errors = [];

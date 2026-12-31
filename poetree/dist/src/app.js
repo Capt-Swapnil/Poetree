@@ -1436,6 +1436,7 @@ const feedbackButton = $("#feedback-button");
 if (feedbackButton) feedbackButton.disabled = false;
 
 document.addEventListener("input", (event) => {
+  if (event.target.form?.id === "classic-search") classics.captureSearch(event.target.form);
   if (event.target.form?.id === "aws-search") discovery.capture(event.target.form);
   if (event.target.form?.id === "poem-studio") poetry.capture();
 });

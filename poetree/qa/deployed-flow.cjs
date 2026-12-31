@@ -153,7 +153,10 @@ async function hiddenLine() {
   const approvedPreview =
     ["poetreecaptain.netlify.app", "d1mcukhvhu108g.cloudfront.net"].includes(previewHost) ||
     /^[a-f0-9]{24}--poetreecaptain\.netlify\.app$/.test(previewHost);
-  const basicPreview = approvedPreview || process.env.POETREE_QA_AWS_PREVIEW === "1";
+  const publicBeta = process.env.POETREE_QA_PUBLIC === "1";
+  if (publicBeta && !approvedPreview) throw Error("Public QA needs an approved Poetree origin.");
+  const basicPreview =
+    !publicBeta && (approvedPreview || process.env.POETREE_QA_AWS_PREVIEW === "1");
   if (basicPreview && !approvedPreview)
     throw Error("The preview origin is not an approved destination for preview credentials.");
   let token, previewCredentials;
@@ -164,18 +167,24 @@ async function hiddenLine() {
     );
     previewCredentials = { ...credentials, origin: new URL(home).origin };
     token = Buffer.from(credentials.username + ":" + credentials.password).toString("base64");
-  } else {
+  } else if (!publicBeta) {
     console.log("READY_FOR_PRIVATE_TEST_TOKEN");
     token = JSON.parse(await hiddenLine()).token;
   }
-  assert.ok(token);
-  await waitForPrivateAccess({
-    home,
-    token,
-    accessMode: basicPreview ? "basic" : "sites",
-    onRetry: () =>
-      console.log("Private Site returned HTTP 401; waiting within the 60-second retry window."),
-  });
+  if (publicBeta) {
+    const response = await fetch(home, { redirect: "manual", signal: AbortSignal.timeout(15000) });
+    assert.equal(response.status, 200, "The public beta must open without preview credentials.");
+    await response.body?.cancel();
+  } else {
+    assert.ok(token);
+    await waitForPrivateAccess({
+      home,
+      token,
+      accessMode: basicPreview ? "basic" : "sites",
+      onRetry: () =>
+        console.log("Private Site returned HTTP 401; waiting within the 60-second retry window."),
+    });
+  }
   const cfg = (await import(cfgPath)).default,
     browser = await chromium.launch({ channel: "chrome" });
   const { classicPoems } = await import(
@@ -220,7 +229,7 @@ async function hiddenLine() {
       viewport: { width, height: 950 },
       ...(basicPreview ? { httpCredentials: previewCredentials } : {}),
     });
-    if (!basicPreview)
+    if (!basicPreview && !publicBeta)
       await context.route("**/*", async (route) => {
         try {
           if (new URL(route.request().url()).origin === new URL(home).origin) {
