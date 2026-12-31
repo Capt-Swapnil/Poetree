@@ -219,7 +219,7 @@ export function createPoetry({
       return `<div class="card box"><p role="alert">${safe(failure)}</p>${button("refreshPoems", "Try again", "outline")}</div>`;
     if (!loaded) return '<p class="empty" role="status">Loading poems…</p>';
     if (!poems.length)
-      return `<section class="card box poetry-empty"><h2>No poems published yet</h2><p>Share the first poem with the reading room.</p>${button("write:Poem", "Write a poem", "outline")}</section>`;
+      return `<section class="card box poetry-empty"><h2>No member poems published yet</h2><p>Share the first original poem with the reading room.</p>${button("write:Poem", "Write a poem", "outline")}</section>`;
     return (
       poems
         .filter(

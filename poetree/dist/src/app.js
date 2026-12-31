@@ -1,4 +1,5 @@
 import icons from "./icons.js";
+import { createClassics } from "./classics.js";
 import { createFeedback } from "./feedback.js";
 import { createPolicyAcceptance } from "./policy-acceptance.js";
 async function request(...args) {
@@ -116,6 +117,7 @@ const badge = (n) => (n ? `<span class="badge">${n}</span>` : "");
 const navigation = [
   ["Home", "House"],
   ["Explore", "Compass"],
+  ["Classics", "BookOpen"],
   ["Messages", "MessageCircle"],
   ["Chat rooms", "MessagesSquare"],
   ["Bookmarks", "Bookmark"],
@@ -127,11 +129,11 @@ const navigation = [
 function nav() {
   return navigation
     .map(
-      ([title, name], i) =>
-        ([4, 7].includes(i) ? "<hr>" : "") +
+      ([title, name]) =>
+        (["Bookmarks", "My profile"].includes(title) ? "<hr>" : "") +
         button(
           "nav:" + title,
-          icon(name, 22) + title + (i === 2 ? badge(countUnread()) : ""),
+          icon(name, 22) + title + (title === "Messages" ? badge(countUnread()) : ""),
           title === page ? "active" : "",
           title,
         ),
@@ -245,11 +247,16 @@ function post(p) {
 function render() {
   top();
   right();
+  if (page === "Classics") {
+    $("#feed").innerHTML = classics.html();
+    document.title = "Poetree · Classics";
+    return;
+  }
   if (hasBackend && ((page === "Home" && homeSection === "latest") || page === "Explore")) {
     $("#feed").innerHTML = `<header class="reading-room-header">
       ${row("<h1>" + (page === "Explore" ? "Explore" : "Your reading room") + "</h1>", button("write:Poem", icon("Feather", 17) + "Write a poem", "primary"))}
-      ${page === "Explore" ? "<p>Newest poems first</p>" : '<div class="tabs">' + button("latestPoems", "Latest poems", "on") + button("followingPoems", "Following") + button("communityDemo", "Community demo") + "</div>"}
-    </header>${setup()}${page === "Explore" ? discovery.html() : poetry.feedHTML(false)}`;
+      ${page === "Explore" ? "<p>Newest poems first</p>" + button("nav:Classics", "Browse classic poetry", "link") : '<div class="tabs">' + button("latestPoems", "Latest poems", "on") + button("followingPoems", "Following") + button("nav:Classics", "Classic poetry") + button("communityDemo", "Community demo") + "</div>"}
+    </header>${setup()}${page === "Explore" ? discovery.html() : poetry.feedHTML(false) + classics.homeHTML()}`;
     document.title = "Poetree · " + page;
     return;
   }
@@ -759,6 +766,11 @@ function run(act) {
   if (Object.hasOwn(accountSettings.actions, a)) return accountSettings.actions[a](v);
   if (Object.hasOwn(accountModeration.actions, a)) return accountModeration.actions[a](v);
   switch (a) {
+    case "readClassic":
+      return classics.open(v);
+    case "resetClassics":
+      classics.reset();
+      return render();
     case "feedback":
       return feedback.open();
     case "copyFeedback":
@@ -1087,6 +1099,9 @@ document.addEventListener("submit", (e) => {
     id = Number(f.dataset.id),
     body = get("body");
   switch (f.id) {
+    case "classic-search":
+      classics.search(f);
+      return render();
     case "feedback-form":
       return feedback.prepare(f);
     case "policy-acceptance":
@@ -1387,6 +1402,15 @@ const policyAcceptance = createPolicyAcceptance({
   },
 });
 
+const classics = createClassics({
+  safe,
+  button,
+  show,
+  beforeOpen: () => {
+    poetry.capture();
+    liveChat.stop();
+  },
+});
 const feedback = createFeedback({
   show,
   safe,
@@ -1408,6 +1432,10 @@ document.addEventListener("input", (event) => {
 render();
 if (hasBackend) void poetry.load();
 function shared() {
+  if (location.hash.startsWith("#classic-")) {
+    classics.open(location.hash.slice(9));
+    return;
+  }
   if (location.hash.startsWith("#poem-")) {
     if (hasBackend) void poetry.open(location.hash.slice(6));
     return;

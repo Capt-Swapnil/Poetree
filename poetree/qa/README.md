@@ -6,6 +6,8 @@ The default frontend is now `https://poetreecaptain.netlify.app/`. Both this URL
 
 Prerequisites: Node 22+, Python/AWS CLI deployment configuration already prepared, Google Chrome installed, AWS credentials for the chosen Poetree stack, and the generated public `dist/src/aws-config.js`. The static website itself still needs no Node dependencies.
 
+`node qa/classics.cjs` uses the same external Playwright setup and private-preview SSM credentials to check all four complete classic poems, stanza fidelity, attribution/source links, search, author filtering, mobile Menu, direct links and 320/390/1440px layouts. Set `POETREE_QA_OUTPUT` to save screenshots. It creates no accounts, sends no messages and changes no AWS data.
+
 For feedback-only checks on the current private AWS preview, use the same external Playwright installation and `NODE_PATH`, then run `node qa/feedback.cjs`. It reads the preview credentials from SSM in memory, creates no Poetree accounts and sends no email. Checks cover both categories, required fields, mailto recipient/encoding, the copy fallback, Escape and 320/390/1440px layouts. Set `POETREE_QA_OUTPUT` to an existing or new local directory to save screenshots.
 
 Install browser-test tooling outside the repository in PowerShell:

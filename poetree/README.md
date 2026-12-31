@@ -2,6 +2,8 @@
 
 Rooted in words, connected by stories.
 
+Poetree Classics is a curated reading collection with Wordsworth, Dickens, Keats and Dickinson. Home highlights the first two; Classics provides full poems, search and author filtering. Each reading identifies its historic edition and source. These are labelled reference readings rather than member publications or accounts. See [source provenance](tests/classics-sources.md).
+
 The current [password-protected preview](https://poetreecaptain.netlify.app) uses the owner's Netlify frontend and AWS backend. See [Netlify deployment and privacy](netlify/README.md). The [AWS frontend](aws/hosting.md) remains a protected backup, and the former ChatGPT Site is separate. The policy drafts are at `/policies.html` after preview access. Moderator accounts can open My account → Account moderation.
 
 Support, privacy requests and moderation appeals: [poetreecaptain@gmail.com](mailto:poetreecaptain@gmail.com). Account emails use Cognito's default sender with this address as Reply-To.
