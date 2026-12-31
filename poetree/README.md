@@ -2,6 +2,8 @@
 
 Rooted in words, connected by stories.
 
+Chat rooms and Messages open one right-docked Conversations workspace. The conversation list is on the right on desktop, beside the selected chat; phones switch between list and chat with a back button. Public rooms, joined groups and personal messages share the list, with search/type filters, invitations and per-thread drafts. Existing AWS chat, image, privacy, Premium-room and moderation APIs are reused. No read receipts or online-presence claims are added.
+
 Poetree Classics is a curated reading collection with Wordsworth, Dickens, Keats and Dickinson. Home highlights the first two; Classics provides full poems inline, search and author filtering. Each reading identifies its historic edition and source. Readers can like and publicly comment through the existing AWS backend; a first comment on each classic earns 5 Leaves and 10 XP once per account. Existing policy, spam and comment moderation controls apply. Historical authors have no member accounts, and classics stay outside member feeds and rankings. Member feed and search cards also display complete poem bodies. See [source provenance](tests/classics-sources.md) and [catalog setup and QA](qa/README.md).
 
 The current [public feedback beta](https://poetreecaptain.netlify.app) uses the owner's Netlify frontend and AWS backend. No shared website password is needed; member actions still require normal Poetree accounts. See [Netlify deployment and access](netlify/README.md). The [AWS frontend](aws/hosting.md) remains a protected backup, and the former ChatGPT Site is separate. Policy drafts are at `/policies.html`; operator details and child-account safeguards remain unfinished. Moderator accounts can open My account → Account moderation.

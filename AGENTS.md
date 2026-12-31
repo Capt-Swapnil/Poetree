@@ -12,6 +12,7 @@ Run the following from `poetree/` with Python 3 and Node.js 22 or newer installe
 
 - `python -m http.server 4173 --bind 127.0.0.1 --directory dist` serves http://127.0.0.1:4173.
 - `node --test` discovers the tests under `tests/`.
+- `node qa/chat-layout.cjs` verifies the right-hand conversations UI using the existing external Playwright / `NODE_PATH` setup and fully mocked AWS calls; it creates no real messages or accounts. Set `POETREE_QA_ORIGIN` for deployed assets and `POETREE_QA_OUTPUT` for screenshots. See `poetree/qa/README.md`.
 - Public feedback beta QA uses `POETREE_QA_PUBLIC=1` with the existing browser scripts to verify access without preview credentials; use `POETREE_QA_FIXTURE_ONLY=1` for disposable account checks. See `poetree/qa/README.md` for exact PowerShell commands and cleanup.
 - `node aws/seed-classics.mjs` initializes stable classic-poem engagement records using the existing AWS CLI and stack. No dependencies are installed. Reruns preserve content/counters and reject ID conflicts; details and live classic-engagement QA are in `poetree/qa/README.md`.
 - Classics-only deployed QA uses `node qa/classics.cjs` with the existing external Playwright 1.66.1 / `NODE_PATH` setup documented in `poetree/qa/README.md`. It reads private-preview credentials from AWS SSM in memory and creates no accounts or AWS records. Optional `POETREE_QA_OUTPUT` saves screenshots.

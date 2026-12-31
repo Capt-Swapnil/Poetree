@@ -1,3 +1,5 @@
+import { conversationRows, filterConversations } from "./chat-list.js";
+
 export function createChat({
   request,
   button,
@@ -9,6 +11,7 @@ export function createChat({
   verifyCountry,
   policyGate = () => true,
   toast,
+  icon,
 }) {
   let current = "",
     generation = 0,
@@ -20,14 +23,42 @@ export function createChat({
     cursor = null;
   let groupBusy = false;
   let imagesEnabled = true;
+  let canSend = false;
   let creationId = "";
+  let directory = null,
+    owner = "",
+    filter = "all",
+    search = "";
+  const drafts = new Map(),
+    activity = new Map();
+  function capture() {
+    const form = panel.querySelector("#live-message");
+    if (current && form?.dataset.thread === current)
+      drafts.set(current, { body: form.elements.body.value, photo, uploaded, draft });
+  }
   const stop = () => {
+    capture();
     clearTimeout(timer);
     generation++;
     current = "";
   };
   panel.addEventListener("close", stop);
+  panel.addEventListener("input", (event) => {
+    if (event.target.id === "conversation-search") {
+      search = event.target.value;
+      sidebar();
+    }
+    if (event.target.form?.id === "live-message") capture();
+  });
   function eligible() {
+    if (owner !== (account()?.id || "")) {
+      owner = account()?.id || "";
+      directory = null;
+      drafts.clear();
+      activity.clear();
+      filter = "all";
+      search = "";
+    }
     if (!account()) {
       accountMenu();
       return false;
@@ -38,10 +69,111 @@ export function createChat({
     }
     return policyGate();
   }
-  async function index(rooms = false, roomCursor = "") {
+  function sidebar() {
+    const all = conversationRows(directory, activity);
+    const rows = filterConversations(all, search, filter);
+    const list = panel.querySelector(".conversation-list");
+    if (!list) return;
+    list.innerHTML =
+      rows
+        .map(
+          (row) =>
+            '<button type="button" class="conversation-row' +
+            (row.id === current ? " selected" : "") +
+            '" data-a="liveThread:' +
+            safe(row.id) +
+            '" aria-pressed="' +
+            (row.id === current) +
+            '">' +
+            '<span class="conversation-avatar" aria-hidden="true">' +
+            (row.kind === "direct"
+              ? "P"
+              : icon(row.kind === "group" ? "Users" : "MessagesSquare", 21)) +
+            "</span>" +
+            '<span class="conversation-summary"><span class="conversation-name">' +
+            safe(row.name) +
+            '</span><span class="conversation-type">' +
+            safe(row.label) +
+            "</span>" +
+            (row.id === current && row.preview
+              ? '<span class="conversation-preview">' + safe(row.preview) + "</span>"
+              : "") +
+            "</span>" +
+            (row.updatedAt
+              ? '<time datetime="' +
+                safe(row.updatedAt) +
+                '">' +
+                safe(
+                  new Date(row.updatedAt).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                ) +
+                "</time>"
+              : "") +
+            "</button>",
+        )
+        .join("") ||
+      '<p class="conversation-empty">No matching conversations. Start a personal message from a poet’s profile.</p>';
+    for (const control of panel.querySelectorAll('[data-a^="chatFilter:"]'))
+      control.setAttribute("aria-pressed", String(control.dataset.a === "chatFilter:" + filter));
+  }
+  function shell() {
+    const invitations = (directory.groups || []).filter((group) => !group.joined);
+    return (
+      '<div class="conversation-workspace"><section class="conversation-stage" aria-label="Selected conversation"><div class="conversation-welcome"><h3>A place to connect</h3><p>Choose a room, a group or a personal conversation.</p></div></section>' +
+      '<aside class="conversation-sidebar" aria-label="Conversations"><div class="conversation-tools"><label>Find a conversation<input id="conversation-search" type="search" value="' +
+      safe(search) +
+      '" placeholder="Search conversations"></label><div class="conversation-filters" role="group" aria-label="Conversation type">' +
+      [
+        ["all", "All"],
+        ["room", "Rooms"],
+        ["group", "Groups"],
+        ["direct", "Personal"],
+      ]
+        .map(([key, name]) => button("chatFilter:" + key, name, "outline"))
+        .join("") +
+      '</div><div class="conversation-create">' +
+      button("refreshChatList", "Refresh", "link") +
+      button("newLiveGroup", icon("Plus", 15) + "New group", "link") +
+      button(
+        directory.membership?.active ? "newPublicRoom" : "liveMembership",
+        directory.membership?.active ? "New room" : "Premium rooms",
+        "link",
+      ) +
+      "</div></div>" +
+      '<div class="conversation-list" aria-label="Conversation list"></div>' +
+      (invitations.length
+        ? '<section class="conversation-invites"><h3>Group invitations</h3>' +
+          invitations
+            .map(
+              (group) =>
+                "<article><strong>" +
+                safe(group.name) +
+                "</strong><div>" +
+                button("acceptGroup:" + group.id, "Join", "outline") +
+                button("declineGroup:" + group.id, "Decline", "link") +
+                "</div></article>",
+            )
+            .join("") +
+          "</section>"
+        : "") +
+      (directory.roomCursor
+        ? button("morePublicRooms:" + directory.roomCursor, "More public rooms", "outline")
+        : "") +
+      "</aside></div>"
+    );
+  }
+  async function index(rooms = false, roomCursor = "", preferred = "", listOnly = false) {
+    if (sending) return toast("Wait for this message to finish sending.");
+    const previous = preferred || current;
     stop();
     if (!eligible()) return;
-    show(rooms ? "Chat rooms" : "Messages", "<p>Loading…</p>", "chat");
+    show(
+      "Conversations",
+      '<p class="conversation-loading" role="status">Loading your conversations…</p>',
+      "chat conversation-drawer",
+    );
     const heading = panel.querySelector("#heading");
     try {
       const data = await request(
@@ -49,71 +181,82 @@ export function createChat({
         { authenticated: true },
       );
       if (!heading.isConnected || !panel.open) return;
-      show(
-        rooms ? "Chat rooms" : "Messages",
+      directory = {
+        ...data,
+        rooms: roomCursor
+          ? [
+              ...new Map(
+                [...(directory?.rooms || []), ...data.rooms].map((row) => [row.id, row]),
+              ).values(),
+            ]
+          : data.rooms,
+      };
+      show("Conversations", shell(), "chat conversation-drawer");
+      sidebar();
+      const rows = conversationRows(directory, activity);
+      const first =
+        previous ||
         (rooms
-          ? "<p>Official rooms and spaces hosted by poets. Everyone with a verified account can join.</p>" +
-            button(
-              "liveMembership",
-              data.membership.active ? "Premium membership" : "About Premium",
-              "outline",
-            ) +
-            (data.membership.active ? button("newPublicRoom", "Create public room", "primary") : "")
-          : button("newLiveGroup", "Create group", "primary") +
-            (data.groups || [])
-              .map((group) =>
-                group.joined
-                  ? button("liveThread:g." + group.id, safe(group.name) + " · Group", "list")
-                  : '<div class="group-invitation"><strong>' +
-                    safe(group.name) +
-                    '</strong><div class="profile-controls">' +
-                    button("acceptGroup:" + group.id, "Accept invitation", "outline") +
-                    button("declineGroup:" + group.id, "Decline", "link") +
-                    "</div></div>",
-              )
-              .join("")) +
-          ((rooms ? data.rooms : data.conversations)
-            .map((row) =>
-              button(
-                "liveThread:" + row.id,
-                safe(row.name) + (rooms ? (row.official ? " · Official" : " · Public") : ""),
-                "list",
-              ),
-            )
-            .join("") || (rooms ? "" : "<p>Open a poet’s profile to start a conversation.</p>")) +
-          (rooms && data.roomCursor
-            ? button("morePublicRooms:" + data.roomCursor, "More public rooms", "outline")
-            : ""),
-        "chat",
-      );
+          ? rows.find((row) => row.kind === "room")?.id
+          : rows.find((row) => row.kind === "direct")?.id) ||
+        rows[0]?.id;
+      if (!listOnly && first && (previous || matchMedia("(min-width: 780px)").matches))
+        await open(first);
     } catch (error) {
-      if (heading.isConnected) show("Messages", "<p>" + safe(error.message) + "</p>");
+      if (heading.isConnected)
+        show(
+          "Conversations",
+          '<p role="alert">' +
+            safe(error.message) +
+            "</p>" +
+            button("liveRooms", "Try again", "outline"),
+          "chat conversation-drawer",
+        );
     }
   }
   const dm = (id) => {
     if (eligible() && id !== account().id) return open("d." + [account().id, id].sort().join("."));
   };
   async function open(thread) {
+    if (sending) return toast("Wait for this message to finish sending.");
+    if (!eligible()) return;
+    if (!directory || !panel.querySelector(".conversation-workspace") || !panel.open)
+      return index(/^[rp]\./.test(thread), "", thread);
     stop();
     if (!eligible()) return;
     current = thread;
+    canSend = false;
     imagesEnabled = true;
-    photo = "";
-    uploaded = "";
-    draft = null;
+    const saved = drafts.get(thread);
+    photo = saved?.photo || "";
+    uploaded = saved?.uploaded || "";
+    draft = saved?.draft || null;
     cursor = null;
-    show(
-      "Conversation",
-      '<div class="chatinfo">' +
-        button(/^[rp]\./.test(thread) ? "liveRooms" : "liveInbox", "All conversations", "link") +
-        '<span class="chat-peer"></span></div>' +
-        '<div id="live-history" aria-live="polite"></div><div class="chat-older"></div>' +
-        '<form id="live-message" class="form"><div id="chat-image-preview"></div>' +
-        '<label>Attach image<input id="chat-image-file" type="file" accept="image/jpeg,image/png,image/webp"></label>' +
-        '<label>Message<textarea name="body" maxlength="2000" rows="2" placeholder="Write a message…" dir="auto"></textarea></label>' +
-        '<p class="chat-error" role="alert" hidden></p><button class="primary" type="submit">Send</button></form>',
-      "chat live-chat",
-    );
+    panel.classList.add("has-thread");
+    panel.querySelector(".conversation-stage").innerHTML =
+      '<header class="conversation-heading">' +
+      button("chatList", icon("ArrowLeft", 20), "tool conversation-back", "All conversations") +
+      '<div><h3 class="conversation-title">Loading conversation…</h3><span class="chat-peer"></span></div></header><div class="conversation-messages"><div class="chat-older"></div><div id="live-history" aria-live="polite"></div></div>' +
+      '<form id="live-message" class="conversation-composer" data-thread="' +
+      safe(thread) +
+      '"><div id="chat-image-preview">' +
+      (photo
+        ? '<img alt="Selected attachment" src="' +
+          photo +
+          '">' +
+          button("removeChatImage", "Remove image", "link")
+        : "") +
+      '</div><label class="conversation-attach" title="Attach image">' +
+      icon("ImagePlus", 21) +
+      '<span class="visually-hidden">Attach image</span><input id="chat-image-file" type="file" accept="image/jpeg,image/png,image/webp"></label>' +
+      '<label class="conversation-message-label"><span class="visually-hidden">Message</span><textarea name="body" maxlength="2000" rows="2" placeholder="Write a message…" dir="auto">' +
+      safe(saved?.body || "") +
+      "</textarea></label>" +
+      '<button class="primary conversation-send" type="submit" aria-label="Send message">' +
+      icon("Send", 21) +
+      '</button><p class="chat-error" role="alert" hidden></p></form>';
+    for (const field of panel.querySelector("#live-message").elements) field.disabled = true;
+    sidebar();
     await refresh(generation);
   }
   function markup(m) {
@@ -122,15 +265,20 @@ export function createChat({
       (m.authorId === account()?.id ? "own" : "") +
       '" data-message-id="' +
       m.id +
-      '"><header>' +
+      '"><span class="conversation-message-avatar" aria-hidden="true">P</span><div class="conversation-message-content"><header>' +
       button("publicProfile:" + m.authorId, safe(m.authorName), "poem-author") +
-      "</header>" +
+      '<time datetime="' +
+      safe(m.createdAt) +
+      '">' +
+      safe(new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) +
+      "</time></header>" +
       (m.body ? '<p dir="auto">' + safe(m.body) + "</p>" : "") +
       (m.image
         ? imagesEnabled
           ? button("viewChatImage:" + m.image, "View image", "outline")
           : "<p>Private images are turned off.</p>"
         : "") +
+      '</div><details class="conversation-message-menu"><summary aria-label="Message options">⋮</summary>' +
       button(
         "reportContent:" +
           encodeURIComponent(
@@ -139,7 +287,7 @@ export function createChat({
         "Report message",
         "link",
       ) +
-      "</article>"
+      "</details></article>"
     );
   }
   async function refresh(ticket, older = false) {
@@ -152,15 +300,32 @@ export function createChat({
         { authenticated: true },
       );
       if (ticket !== generation || !list.isConnected) return;
+      const scroll = panel.querySelector(".conversation-messages"),
+        oldHeight = scroll.scrollHeight,
+        nearEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
       if (imagesEnabled !== (data.privateImagesAllowed !== false)) {
         imagesEnabled = data.privateImagesAllowed !== false;
         list.replaceChildren();
       }
       const composer = panel.querySelector("#live-message");
+      canSend = data.canSend !== false;
       for (const field of composer.elements) field.disabled = sending || data.canSend === false;
       composer.querySelector("#chat-image-file").disabled =
         sending || data.canSend === false || !imagesEnabled;
-      panel.querySelector("#heading").textContent = data.title;
+      panel.querySelector(".conversation-title").textContent = data.title;
+      if (data.poet && !directory.conversations.some((row) => row.id === thread))
+        directory.conversations.push({ id: thread, name: data.title, poet: data.poet });
+      const last = data.messages.at(-1);
+      if (!older)
+        activity.set(thread, {
+          name: data.title,
+          updatedAt: last?.createdAt || "",
+          preview: last
+            ? (last.authorId === account()?.id ? "You: " : last.authorName + ": ") +
+              (last.body || "Image")
+            : "",
+        });
+      sidebar();
       panel.querySelector(".chat-peer").innerHTML = data.poet
         ? button("publicProfile:" + data.poet, "Profile and controls", "link")
         : data.group
@@ -181,6 +346,8 @@ export function createChat({
       if (!list.children.length) list.textContent = "Start the conversation.";
       else if (list.firstChild?.nodeType === 3) list.firstChild.remove();
       if (older || !cursor) cursor = data.cursor;
+      if (older) scroll.scrollTop += scroll.scrollHeight - oldHeight;
+      else if (nearEnd) scroll.scrollTop = scroll.scrollHeight;
       panel.querySelector(".chat-older").innerHTML = cursor
         ? button("olderChat", "Load earlier messages", "outline")
         : "";
@@ -196,6 +363,9 @@ export function createChat({
       label.textContent = error.message;
       if (error.message.includes("unavailable")) {
         list.replaceChildren();
+        activity.delete(thread);
+        sidebar();
+        for (const field of panel.querySelector("#live-message").elements) field.disabled = true;
         return;
       }
     } finally {
@@ -206,8 +376,10 @@ export function createChat({
         panel.open &&
         !older &&
         !document.hidden
-      )
+      ) {
+        clearTimeout(timer);
         timer = setTimeout(() => refresh(ticket), 5000);
+      }
     }
   }
   document.addEventListener("visibilitychange", () => {
@@ -238,15 +410,17 @@ export function createChat({
         image +
         '">' +
         button("removeChatImage", "Remove image", "link");
+      capture();
     } catch (error) {
       toast(error.message);
     }
   }
   async function send(form) {
-    if (sending || !current) return;
+    if (sending || !current || !canSend) return;
     const body = form.elements.body.value.trim(),
       thread = current,
-      ticket = generation;
+      ticket = generation,
+      sender = account()?.id;
     if (!body && !photo) return;
     sending = true;
     for (const field of form.elements) field.disabled = true;
@@ -261,6 +435,8 @@ export function createChat({
             authenticated: true,
           })
         ).image;
+      if (account()?.id !== sender)
+        throw Error("Your account changed. Reopen the conversation before sending.");
       if (!draft || draft.body !== body || draft.image !== (uploaded || null))
         draft = {
           id: crypto.randomUUID(),
@@ -269,11 +445,13 @@ export function createChat({
           image: uploaded || null,
         };
       await request("/chat/" + thread, { method: "POST", body: draft, authenticated: true });
+      drafts.delete(thread);
       if (ticket !== generation) return;
       draft = null;
       photo = "";
       uploaded = "";
       form.reset();
+      form.elements.body.value = "";
       panel.querySelector("#chat-image-preview").replaceChildren();
       clearTimeout(timer);
       await refresh(ticket);
@@ -281,10 +459,11 @@ export function createChat({
       if (form.isConnected) {
         label.hidden = false;
         label.textContent = error.message;
-      }
+      } else toast(error.message);
     } finally {
       sending = false;
-      for (const field of form.elements) field.disabled = false;
+      for (const field of form.elements) field.disabled = !canSend;
+      form.querySelector("#chat-image-file").disabled = !canSend || !imagesEnabled;
     }
   }
   async function viewImage(id) {
@@ -479,7 +658,7 @@ export function createChat({
         authenticated: true,
         body: { action, poet },
       });
-      if (action === "accept") await open("g." + id);
+      if (action === "accept") await index(false, "", "g." + id);
       else if (action === "invite") {
         toast("Invitation sent");
         await index();
@@ -567,6 +746,14 @@ export function createChat({
     pick,
     open,
     actions: {
+      chatFilter: (kind) => {
+        if (["all", "room", "group", "direct"].includes(kind)) {
+          filter = kind;
+          sidebar();
+        }
+      },
+      chatList: () => panel.classList.remove("has-thread"),
+      refreshChatList: () => index(false, "", "", !matchMedia("(min-width: 780px)").matches),
       liveMembership: premium,
       newPublicRoom: createRoom,
       managePublicRoom: roomInfo,
@@ -592,6 +779,7 @@ export function createChat({
         draft = null;
         panel.querySelector("#chat-image-preview").replaceChildren();
         panel.querySelector("#chat-image-file").value = "";
+        capture();
       },
     },
   };

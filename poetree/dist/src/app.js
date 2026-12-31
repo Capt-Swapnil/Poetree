@@ -1301,6 +1301,7 @@ const wallet = createWallet({
   },
 });
 const liveChat = createChat({
+  icon,
   request,
   button,
   safe,
