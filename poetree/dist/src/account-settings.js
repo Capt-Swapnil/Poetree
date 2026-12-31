@@ -76,6 +76,7 @@ export function createAccountSettings({
       show(
         "Account settings",
         button("reviewPolicies", "Policies and acknowledgements", "list") +
+          '<section class="settings-section"><h3>Support and privacy</h3><p>For account help, privacy requests or moderation appeals, email <a href="mailto:poetreecaptain@gmail.com">poetreecaptain@gmail.com</a>.</p></section>' +
           (account().restriction?.state && account().restriction.state !== "active"
             ? '<section class="settings-section settings-danger"><h3>Account ' +
               safe(account().restriction.state) +

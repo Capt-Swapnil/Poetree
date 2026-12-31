@@ -3,6 +3,7 @@ const { setTimeout: pause } = require("node:timers/promises");
 async function waitForPrivateAccess({
   home,
   token,
+  accessMode = "sites",
   fetchImpl = fetch,
   sleep = pause,
   now = Date.now,
@@ -18,7 +19,9 @@ async function waitForPrivateAccess({
     attempts += 1;
     const response = await fetchImpl(home, {
       headers: {
-        "OAI-Sites-Authorization": "Bearer " + token,
+        ...(accessMode === "basic"
+          ? { Authorization: "Basic " + token }
+          : { "OAI-Sites-Authorization": "Bearer " + token }),
         "Cache-Control": "no-cache",
       },
       redirect: "manual",

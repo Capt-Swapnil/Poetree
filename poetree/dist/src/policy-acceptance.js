@@ -56,7 +56,7 @@ export function createPolicyAcceptance({
         : "";
       show(
         "Our shared responsibility",
-        '<div class="policy-draft"><strong>Preview policies · Drafts for review</strong><p>Operator and contact details are still being finalized. This acknowledgement is not verified parental consent.</p></div>' +
+        '<div class="policy-draft"><strong>Preview policies · Drafts for review</strong><p>Operator details and launch terms are still being finalized. This acknowledgement is not verified parental consent.</p></div>' +
           "<p>Be thoughtful with the words and images you share. You are responsible for your content. Member conversations do not represent Poetree’s endorsement.</p><p>Harassment, threats, scams and unlawful content are prohibited. You can report concerns and ignore or block a poet.</p>" +
           '<ul class="policy-documents">' +
           links +

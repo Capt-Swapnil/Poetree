@@ -11,8 +11,8 @@ const policySnapshot = readFileSync(new URL("../dist/policies/" + policyCatalog.
 if (createHash("sha256").update(policySnapshot).digest("hex") !== policyCatalog.contentHash) throw new Error("Policy snapshot hash differs. Create a new immutable policy version.");
 const region = process.env.AWS_REGION || "us-east-1";
 const stackName = process.env.POETREE_STACK || "poetree-accounts";
-const site = new URL(process.env.POETREE_SITE || "https://poetree-reading-room.guidingborage64.chatgpt.site");
-const browserOrigins = [site.origin, "http://localhost:4173", "http://127.0.0.1:4173"];
+const site = new URL(process.env.POETREE_SITE || "https://d1mcukhvhu108g.cloudfront.net");
+const browserOrigins = [...new Set([site.origin, "https://poetree-reading-room.guidingborage64.chatgpt.site", "http://localhost:4173", "http://127.0.0.1:4173"])];
 const callbacks = browserOrigins.map((origin) => origin + "/");
 const ref = (name) => ({ Ref: name });
 const get = (name, attribute) => ({ "Fn::GetAtt": [name, attribute] });
@@ -39,6 +39,7 @@ const resources = {
     UsernameAttributes: ["email"],
     UsernameConfiguration: { CaseSensitive: false },
     AutoVerifiedAttributes: ["email"],
+    EmailConfiguration: { EmailSendingAccount: "COGNITO_DEFAULT", ReplyToEmailAddress: "poetreecaptain@gmail.com" },
     UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: ["email"] },
     AdminCreateUserConfig: { AllowAdminCreateUserOnly: false },
     AccountRecoverySetting: { RecoveryMechanisms: [{ Name: "verified_email", Priority: 1 }] },

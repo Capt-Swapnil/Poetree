@@ -12,6 +12,7 @@ Run the following from `poetree/` with Python 3 and Node.js 22 or newer installe
 
 - `python -m http.server 4173 --bind 127.0.0.1 --directory dist` serves http://127.0.0.1:4173.
 - `node --test` discovers the tests under `tests/`.
+- Owner-controlled AWS website hosting uses the existing authenticated AWS CLI and Node 22+, with no new dependency installation: `node aws/deploy-web.mjs` creates/updates the private hosting stack, `node aws/deploy-web.mjs --outputs` reads public outputs after completion, and `node aws/deploy-web.mjs --publish` uploads `dist/` and invalidates the cache. Details are in `poetree/aws/hosting.md`. For live AWS-hosted browser QA, set `POETREE_QA_AWS_PREVIEW=1` and the origin as documented in `poetree/qa/README.md`.
 - `python -m unittest discover -s tests -p 'test_*.py'` runs backend permission, search, privacy, reauthentication and deletion-checkpoint tests without AWS access.
 - `python -m pip install Pillow==13.0.0` installs the pinned decoder for the image safety unit tests. The static website still needs no dependencies. AWS deployment builds a separate Linux/Python 3.13 layer with `python aws/build-image-layer.py <absolute-output.zip>`; `node aws/deploy.mjs` builds/uploads it automatically using pip and the existing private bucket.
 - `npx --yes @biomejs/biome@2.6.12 format --write dist/src tests` installs and runs the formatter.

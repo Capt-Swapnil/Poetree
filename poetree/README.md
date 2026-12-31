@@ -2,7 +2,9 @@
 
 Rooted in words, connected by stories.
 
-The current [owner-private preview](https://poetree-reading-room.guidingborage64.chatgpt.site) is deployed in the connected temporary account. See [preview deployment and verification](site-preview.md). The policy drafts are at `/policies.html` after private Site sign-in. Moderator accounts can open My account → Account moderation.
+The current [password-protected preview](https://d1mcukhvhu108g.cloudfront.net) is hosted in the owner's AWS account. See [AWS hosting and deployment](aws/hosting.md). The former ChatGPT Site remains a separate private preview. The policy drafts are at `/policies.html` after preview access. Moderator accounts can open My account → Account moderation.
+
+Support, privacy requests and moderation appeals: [poetreecaptain@gmail.com](mailto:poetreecaptain@gmail.com). Account emails use Cognito's default sender with this address as Reply-To.
 
 ## Safety controls and policy drafts
 

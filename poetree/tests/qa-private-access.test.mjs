@@ -35,6 +35,14 @@ test("a valid token succeeds immediately and redirects are never followed", asyn
   assert.equal(run.calls[0].options.headers["OAI-Sites-Authorization"], "Bearer test-secret");
 });
 
+test("AWS previews use Basic credentials only for the requested preview origin", async () => {
+  const run = scenario([200]);
+  await waitForPrivateAccess({ ...run.options, accessMode: "basic" });
+  assert.equal(run.calls[0].url, home);
+  assert.equal(run.calls[0].options.headers.Authorization, "Basic test-secret");
+  assert.equal(run.calls[0].options.headers["OAI-Sites-Authorization"], undefined);
+});
+
 test("a transient post-rotation 401 can recover without a new token", async () => {
   const run = scenario([401, 200]);
   assert.equal((await waitForPrivateAccess(run.options)).attempts, 2);

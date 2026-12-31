@@ -12,9 +12,7 @@ const cfgPath = require("node:url").pathToFileURL(join(__dirname, "../dist/src/a
 const tmp = mkdtempSync(join(tmpdir(), "poetree-poem-qa-"));
 const stack = process.env.POETREE_STACK || "poetree-accounts";
 const home =
-  new URL(
-    process.env.POETREE_QA_ORIGIN || "https://poetree-reading-room.guidingborage64.chatgpt.site/",
-  ).origin + "/";
+  new URL(process.env.POETREE_QA_ORIGIN || "https://d1mcukhvhu108g.cloudfront.net/").origin + "/";
 const userPool = aws("cloudformation", "describe-stack-resource", {
   StackName: stack,
   LogicalResourceId: "Users",
@@ -81,7 +79,21 @@ async function signIn(page, member, loginOrigin) {
   await page.locator("input[name=username]:visible").first().fill(member.name);
   await page.locator("input[type=password]:visible").first().fill(member.password);
   await page.locator("input[type=submit]:visible, button[type=submit]:visible").first().click();
-  await page.waitForURL((url) => appReturn(url, home));
+  try {
+    await page.waitForURL((url) => appReturn(url, home));
+  } catch {
+    const location = new URL(page.url());
+    const alerts = await page.locator('[role="alert"], #heading, h1').allTextContents();
+    throw Error(
+      "Login return failed at " +
+        location.origin +
+        location.pathname +
+        " (query keys: " +
+        [...location.searchParams.keys()].join(",") +
+        "): " +
+        redactError(alerts.join("; ")),
+    );
+  }
   await page.locator("#verify-country").waitFor();
 }
 async function api(page, cfg, path, method = "GET", payload, authenticated = false) {
@@ -136,13 +148,24 @@ async function hiddenLine() {
   const screenshotDir =
     process.env.POETREE_QA_OUTPUT || mkdtempSync(join(tmpdir(), "poetree-qa-shots-"));
   mkdirSync(screenshotDir, { recursive: true });
-  console.log("READY_FOR_PRIVATE_TEST_TOKEN");
-  const config = JSON.parse(await hiddenLine()),
-    token = config.token;
+  const awsPreview = process.env.POETREE_QA_AWS_PREVIEW === "1";
+  let token, previewCredentials;
+  if (awsPreview) {
+    const credentials = JSON.parse(
+      aws("ssm", "get-parameter", { Name: "/poetree-web/private-preview", WithDecryption: true })
+        .Parameter.Value,
+    );
+    previewCredentials = { ...credentials, origin: new URL(home).origin };
+    token = Buffer.from(credentials.username + ":" + credentials.password).toString("base64");
+  } else {
+    console.log("READY_FOR_PRIVATE_TEST_TOKEN");
+    token = JSON.parse(await hiddenLine()).token;
+  }
   assert.ok(token);
   await waitForPrivateAccess({
     home,
     token,
+    accessMode: awsPreview ? "basic" : "sites",
     onRetry: () =>
       console.log("Private Site returned HTTP 401; waiting within the 60-second retry window."),
   });
@@ -183,26 +206,30 @@ async function hiddenLine() {
   };
   const errors = [];
   async function page(width = 390) {
-    const context = await browser.newContext({ viewport: { width, height: 950 } });
-    await context.route("**/*", async (route) => {
-      try {
-        if (new URL(route.request().url()).origin === new URL(home).origin) {
-          const headers = {
-            ...route.request().headers(),
-            "OAI-Sites-Authorization": "Bearer " + token,
-          };
-          const response = await route.fetch({ headers, maxRedirects: 0 });
-          await route.fulfill({ response });
-        } else await route.continue();
-      } catch {
-        if (!shuttingDown) errors.push("A browser request failed during the deployed test.");
-        try {
-          await route.abort();
-        } catch {
-          /* The page may already have closed. */
-        }
-      }
+    const context = await browser.newContext({
+      viewport: { width, height: 950 },
+      ...(awsPreview ? { httpCredentials: previewCredentials } : {}),
     });
+    if (!awsPreview)
+      await context.route("**/*", async (route) => {
+        try {
+          if (new URL(route.request().url()).origin === new URL(home).origin) {
+            const headers = {
+              ...route.request().headers(),
+              "OAI-Sites-Authorization": "Bearer " + token,
+            };
+            const response = await route.fetch({ headers, maxRedirects: 0 });
+            await route.fulfill({ response });
+          } else await route.continue();
+        } catch {
+          if (!shuttingDown) errors.push("A browser request failed during the deployed test.");
+          try {
+            await route.abort();
+          } catch {
+            /* The page may already have closed. */
+          }
+        }
+      });
     const p = await context.newPage();
     p.setDefaultTimeout(30000);
     p.on("pageerror", (e) => errors.push(e.message));
@@ -312,6 +339,7 @@ async function hiddenLine() {
     await p.locator("[data-a=account].account").click();
     await p.locator('dialog [data-a="nav:Settings"]').click();
     await p.locator("#account-preferences").waitFor();
+    assert.ok(await p.locator('a[href="mailto:poetreecaptain@gmail.com"]').count());
   }
   async function login(p, u, wrong = false) {
     await close(p);
@@ -557,13 +585,19 @@ async function hiddenLine() {
     );
     const policy = await page(320);
     await policy.goto(home);
+    assert.equal(
+      await policy.getByRole("link", { name: "Contact support", exact: true }).getAttribute("href"),
+      "mailto:poetreecaptain@gmail.com?subject=Poetree%20support",
+    );
     const policyLink = policy.getByRole("link", {
       name: "Privacy, age and community policy drafts",
     });
     const entry = new URL(await policyLink.getAttribute("href"), home);
     assert.equal(policyReturn(entry, home), true);
     const policyResponse = await policy.context().request.get(entry.href, {
-      headers: { "OAI-Sites-Authorization": "Bearer " + token },
+      headers: awsPreview
+        ? { Authorization: "Basic " + token }
+        : { "OAI-Sites-Authorization": "Bearer " + token },
       maxRedirects: 0,
     });
     assert.ok([200, 301, 302, 307, 308].includes(policyResponse.status()));
@@ -587,6 +621,7 @@ async function hiddenLine() {
     assert.ok(
       (await policy.locator("main").textContent()).includes("not the final launch policies"),
     );
+    assert.ok(await policy.locator('a[href="mailto:poetreecaptain@gmail.com"]').count());
     assert.ok(await policy.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await policy.screenshot({ path: join(screenshotDir, "poetree-live-policy-mobile.png") });
     await policy.getByRole("link", { name: "Back to Poetree", exact: false }).click();
