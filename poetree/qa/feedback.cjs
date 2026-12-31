@@ -4,7 +4,7 @@ const { mkdirSync } = require("node:fs");
 const { join } = require("node:path");
 const assert = require("node:assert/strict");
 const { redactError } = require("./navigation.cjs");
-const home = "https://d1mcukhvhu108g.cloudfront.net/";
+const home = "https://poetreecaptain.netlify.app/";
 let browser,
   page,
   password = "",

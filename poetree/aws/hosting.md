@@ -1,6 +1,8 @@
 # Owner-controlled website hosting
 
-Primary preview: https://d1mcukhvhu108g.cloudfront.net
+Protected backup preview: https://d1mcukhvhu108g.cloudfront.net
+
+The primary frontend is now https://poetreecaptain.netlify.app. See [Netlify configuration](../netlify/README.md). This AWS static deployment is retained as a private backup; the application backend remains on AWS.
 
 The `poetree-web` CloudFormation stack is in the owner's AWS account `078238935375`, in `us-east-1`. The website no longer needs the friend's ChatGPT Sites account to serve pages. The existing Cognito, API Gateway, Lambda, DynamoDB and image bucket remain in the same owner-controlled AWS account. The former ChatGPT Site remains a separate private preview; it is not the primary hosting destination.
 
@@ -27,7 +29,7 @@ node aws/deploy-web.mjs --outputs
 
 No dependency installation is required for these scripts. AWS CLI installation and authentication must already be available, as for the existing backend deployment. `POETREE_WEB_STACK`, `POETREE_AWS_ACCOUNT` and `AWS_REGION` select another intended environment. An account-ID check prevents accidentally deploying to a different connected account.
 
-Backend `node aws/deploy.mjs` now defaults to this AWS website origin. The former private Sites origin stays on the callback/CORS allowlist for compatibility. Use `POETREE_SITE` when intentionally deploying a different primary origin, and keep the Cognito callbacks, logout URLs and API CORS settings aligned. Browser OAuth uses the actual page origin and requires no embedded AWS secrets.
+Backend `node aws/deploy.mjs` now defaults to the Netlify website origin. This protected AWS origin and the former private Sites origin stay on the callback/CORS allowlist for compatibility. Use `POETREE_SITE` when intentionally deploying a different primary origin, and keep the Cognito callbacks, logout URLs and API CORS settings aligned. Browser OAuth uses the actual page origin and requires no embedded AWS secrets.
 
 Existing policy snapshots v1 and v2 are retained. Snapshot v2 updates the hosting disclosure to AWS; v3 adds the owner-created support/privacy/appeals mailbox, `poetreecaptain@gmail.com`. The address appears in the footer, account settings and current policy notice. Cognito uses its default sender with this mailbox as Reply-To; there is no custom Gmail FROM identity or added paid mailbox service. Operator identity and operating country remain draft placeholders.
 

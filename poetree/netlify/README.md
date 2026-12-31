@@ -1,0 +1,31 @@
+# Private Netlify frontend
+
+Primary URL: https://poetreecaptain.netlify.app
+
+Site ID: `1e6875e1-5cd9-43aa-92de-8f4f0d2ca3cc`. The project is in the owner's Netlify Free team. `poetree.netlify.app` was occupied, and the owner selected `poetreecaptain.netlify.app` instead.
+
+The frontend is static. Accounts, Cognito login, poems, messaging, images, moderation, policy receipts and other application data stay on the existing AWS backend. The new frontend origin is on Cognito's callback/logout and API CORS allowlists. The former AWS-hosted preview remains password-protected as a backup.
+
+## Privacy gate
+
+Netlify's built-in shared-password feature is not included in the Free plan. The repository supplies a server-side Edge Function on `/*` instead. It checks every page and asset, denies anonymous/incorrect credentials with 401, denies missing configuration with 503, and fails closed on runtime errors. It strips the preview Authorization header before serving static content and disables response caching. The same preview credentials remain stored in AWS SSM at `/poetree-web/private-preview`.
+
+Set `POETREE_PREVIEW_AUTH_SHA256` on this Netlify site in all deploy contexts, with Functions scope (or All scopes on Free). Its value is the SHA-256 digest of the complete HTTP Basic Authorization header for the preview credentials. Only that verifier is stored on Netlify; do not put the plaintext password, Basic header, AWS keys or Netlify deployment credentials in Git or public files. A variable update requires a new deploy. New credentials require updating the verifier for both the primary site and backup if they should remain the same.
+
+The native Netlify visitor-access indicators report no built-in password/SSO requirement. This is deliberate: access is enforced by the custom Edge Function so testers do not need Netlify team accounts. Removing or excluding the edge function would remove this gate. Always deploy the complete repository, including `netlify.toml` and `poetree/netlify/edge-functions`; never publish `dist/` alone to Netlify. No page, asset or special-path exclusions are configured.
+
+An empty bootstrap deployment was used to validate the gate before uploading Poetree. Verify anonymous denial on both the main URL and direct deploy permalink after each deployment, including scripts, images, policy snapshots and `/.netlify/images`. Check authenticated access separately. No paid plan or paid password feature was activated.
+
+## Build and deployment
+
+Root `netlify.toml` selects base `poetree`, publish directory `dist`, and build command `node netlify/prepare-config.mjs`. The command writes ignored `dist/src/aws-config.js` from `netlify/public-config.json`. Those values are the public Cognito client ID and public endpoints, not AWS credentials. There are no website dependencies to install for this build. Edge source stays outside the publish directory.
+
+Use the connected Netlify project's deploy operation to obtain its supported upload command, then run it from the repository root. The verified helper version used here is `@netlify/mcp@1.23.0`; installation outside the repository can use `npm install --prefix <tools-directory> --no-save @netlify/mcp@1.23.0`. The helper uploads source and runs Netlify's remote build. Keep its short-lived proxy URL out of Git, files, logs and public shell arguments. `.netlify/` local state is ignored. Manual source uploads do not automatically configure Git continuous deployment.
+
+Netlify deploys are atomic and include the edge function. Confirm the returned deployment ID with Netlify's deploy-status operation; do not repeat an upload merely because a local Windows process emitted an exit diagnostic after reporting an accepted deploy. New frontend code and the final deployment must both be recorded in GitHub. If Git continuous deployment is enabled later, keep untrusted deploy approval and environment-variable restrictions in place.
+
+## Validation
+
+`node --test` includes the private-gate validation. Python backend checks keep their existing command. For authenticated browser checks, use the external Playwright setup in `qa/README.md`, then `node qa/deployed-flow.cjs` and `node qa/feedback.cjs`; both default to the new primary URL. The full runner creates disposable users and deletes them afterward; feedback checks create no accounts or emails. Preview credentials are read in memory and supplied only to approved preview origins.
+
+Policy snapshot `preview-2026-12-31-v1` identifies Netlify as the frontend host and preserves previous snapshots. Operator identity, operating country, child-account safeguards and final launch policies still need completion before a public beta.

@@ -1,0 +1,23 @@
+[build]
+  base = "poetree"
+  publish = "dist"
+  command = "node netlify/prepare-config.mjs"
+  edge_functions = "netlify/edge-functions"
+
+[build.processing]
+  skip_processing = true
+
+[[redirects]]
+  from = "/policies"
+  to = "/policies.html"
+  status = 200
+  force = true
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "private, no-store"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
+    X-Robots-Tag = "noindex, nofollow"

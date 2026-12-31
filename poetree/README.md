@@ -2,7 +2,7 @@
 
 Rooted in words, connected by stories.
 
-The current [password-protected preview](https://d1mcukhvhu108g.cloudfront.net) is hosted in the owner's AWS account. See [AWS hosting and deployment](aws/hosting.md). The former ChatGPT Site remains a separate private preview. The policy drafts are at `/policies.html` after preview access. Moderator accounts can open My account → Account moderation.
+The current [password-protected preview](https://poetreecaptain.netlify.app) uses the owner's Netlify frontend and AWS backend. See [Netlify deployment and privacy](netlify/README.md). The [AWS frontend](aws/hosting.md) remains a protected backup, and the former ChatGPT Site is separate. The policy drafts are at `/policies.html` after preview access. Moderator accounts can open My account → Account moderation.
 
 Support, privacy requests and moderation appeals: [poetreecaptain@gmail.com](mailto:poetreecaptain@gmail.com). Account emails use Cognito's default sender with this address as Reply-To.
 

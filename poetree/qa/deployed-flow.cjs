@@ -12,7 +12,7 @@ const cfgPath = require("node:url").pathToFileURL(join(__dirname, "../dist/src/a
 const tmp = mkdtempSync(join(tmpdir(), "poetree-poem-qa-"));
 const stack = process.env.POETREE_STACK || "poetree-accounts";
 const home =
-  new URL(process.env.POETREE_QA_ORIGIN || "https://d1mcukhvhu108g.cloudfront.net/").origin + "/";
+  new URL(process.env.POETREE_QA_ORIGIN || "https://poetreecaptain.netlify.app/").origin + "/";
 const userPool = aws("cloudformation", "describe-stack-resource", {
   StackName: stack,
   LogicalResourceId: "Users",
@@ -148,9 +148,15 @@ async function hiddenLine() {
   const screenshotDir =
     process.env.POETREE_QA_OUTPUT || mkdtempSync(join(tmpdir(), "poetree-qa-shots-"));
   mkdirSync(screenshotDir, { recursive: true });
-  const awsPreview = process.env.POETREE_QA_AWS_PREVIEW === "1";
+  const previewHost = new URL(home).hostname;
+  const approvedPreview =
+    ["poetreecaptain.netlify.app", "d1mcukhvhu108g.cloudfront.net"].includes(previewHost) ||
+    /^[a-f0-9]{24}--poetreecaptain\.netlify\.app$/.test(previewHost);
+  const basicPreview = approvedPreview || process.env.POETREE_QA_AWS_PREVIEW === "1";
+  if (basicPreview && !approvedPreview)
+    throw Error("The preview origin is not an approved destination for preview credentials.");
   let token, previewCredentials;
-  if (awsPreview) {
+  if (basicPreview) {
     const credentials = JSON.parse(
       aws("ssm", "get-parameter", { Name: "/poetree-web/private-preview", WithDecryption: true })
         .Parameter.Value,
@@ -165,7 +171,7 @@ async function hiddenLine() {
   await waitForPrivateAccess({
     home,
     token,
-    accessMode: awsPreview ? "basic" : "sites",
+    accessMode: basicPreview ? "basic" : "sites",
     onRetry: () =>
       console.log("Private Site returned HTTP 401; waiting within the 60-second retry window."),
   });
@@ -208,9 +214,9 @@ async function hiddenLine() {
   async function page(width = 390) {
     const context = await browser.newContext({
       viewport: { width, height: 950 },
-      ...(awsPreview ? { httpCredentials: previewCredentials } : {}),
+      ...(basicPreview ? { httpCredentials: previewCredentials } : {}),
     });
-    if (!awsPreview)
+    if (!basicPreview)
       await context.route("**/*", async (route) => {
         try {
           if (new URL(route.request().url()).origin === new URL(home).origin) {
@@ -595,7 +601,7 @@ async function hiddenLine() {
     const entry = new URL(await policyLink.getAttribute("href"), home);
     assert.equal(policyReturn(entry, home), true);
     const policyResponse = await policy.context().request.get(entry.href, {
-      headers: awsPreview
+      headers: basicPreview
         ? { Authorization: "Basic " + token }
         : { "OAI-Sites-Authorization": "Bearer " + token },
       maxRedirects: 0,
