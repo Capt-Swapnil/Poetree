@@ -52,7 +52,7 @@ def group_request(event, member, reply):
         if route == "GET /groups/{id}":
             if member not in members and member not in invited:
                 return reply(403, error="Group unavailable.")
-            return reply(200, id=group_id, name=group["name"], owner=owner, joined=member in members,
+            return reply(200, id=group_id, name=group["name"], owner=owner, moderators=[owner], joined=member in members,
                          members=sorted(members) if member in members else [], invited=sorted(invited) if member == owner else [])
         action = payload.get("action")
         target = member
@@ -77,6 +77,12 @@ def group_request(event, member, reply):
             check = {"ConditionCheck": {"TableName": ledger.name, "Key": typed(pair),
                 "ConditionExpression": "(attribute_not_exists(block0) OR block0 = :no) AND (attribute_not_exists(block1) OR block1 = :no)",
                 "ExpressionAttributeValues": typed({":no": False})}}
+        elif action == "remove":
+            if member != owner or member not in members: return reply(403, error="Only the owner/moderator can remove group members.")
+            target = payload.get("poet")
+            if not isinstance(target, str) or target == owner or target not in members | invited: return reply(400, error="Choose another group member or invitation.")
+            members.discard(target)
+            invited.discard(target)
         elif action == "accept":
             if member in members:
                 return reply(200, saved=True)
@@ -117,6 +123,11 @@ def group_request(event, member, reply):
             actions.append(check)
         if action == "invite":
             actions.append(recipient_condition(target, recipient, member, "groupInvites"))
+        if action == "remove":
+            actions.append({"Put": {"TableName": messages.name, "Item": typed({"thread": "g." + group_id,
+                "entry": "MOD#MEMBER#" + str(updated["version"]), "moderatorId": member, "targetMember": target,
+                "action": "remove-member", "createdAt": datetime.now(timezone.utc).isoformat()}),
+                "ConditionExpression": "attribute_not_exists(#entry)", "ExpressionAttributeNames": {"#entry": "entry"}}})
         actions.append(active_condition(member, require_policy=route == "POST /groups" or payload.get("action") not in ("leave", "decline")))
         try:
             transaction_client.transact_write_items(TransactItems=actions)

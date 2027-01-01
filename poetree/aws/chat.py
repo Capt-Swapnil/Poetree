@@ -1,6 +1,8 @@
 """Authenticated conversations, official rooms and private image attachments."""
 import uuid
 
+CHAT_MESSAGE_ENTRY = re.compile(r"M#(?:9[0-9]{19}|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)#[a-f0-9-]{36}")
+
 OFFICIAL_ROOMS = [
     ("cafe", "Poetree Café"), ("midnight", "Midnight Ink"), ("writers", "Writers’ Circle"),
     ("open-mic", "The Open Mic"), ("global", "Global Lounge"), ("books", "Book Club"),
@@ -13,6 +15,8 @@ def chat_request(event, member, reply):
     if not profile.get("verifiedAt"):
         return reply(409, error="Verify your country to chat.")
     hidden = set(profile.get("ignoredUsers", ())) | set(profile.get("blockedUsers", ()))
+    if route == "GET /chat/unread":
+        return reply(200, **chat_unread_summary(member, profile))
     if route == "GET /chat":
         options = {"KeyConditionExpression": Key("thread").eq("PUBLICROOMS"), "ConsistentRead": True, "Limit": 25}
         cursor = (event.get("queryStringParameters") or {}).get("roomCursor")
@@ -21,8 +25,7 @@ def chat_request(event, member, reply):
                 return reply(400, error="Invalid room cursor.")
             options["ExclusiveStartKey"] = {"thread": "PUBLICROOMS", "entry": cursor}
         public = messages.query(**options)
-        rows = messages.query(KeyConditionExpression=Key("thread").eq("U#" + member),
-                              ConsistentRead=True, Limit=100)["Items"]
+        rows = chat_user_rows(member)
         groups = []
         for row in rows:
             if not row.get("groupId"):
@@ -33,7 +36,7 @@ def chat_request(event, member, reply):
             joined = member in group.get("members", ())
             if joined or (member in group.get("invited", ()) and not contact_blocked(member, group["owner"]) and group["owner"] not in hidden):
                 groups.append({"id": row["groupId"], "name": group["name"], "joined": joined, "owner": group["owner"]})
-        return reply(200, groups=groups, membership=membership(profile), roomCursor=(public.get("LastEvaluatedKey") or {}).get("entry"),
+        return reply(200, **chat_unread_summary(member, profile, rows), groups=groups, membership=membership(profile), roomCursor=(public.get("LastEvaluatedKey") or {}).get("entry"),
                      rooms=[{"id": "r." + key, "name": name, "official": True} for key, name in OFFICIAL_ROOMS] +
                            [{"id": "p." + row["entry"], "name": row["name"], "owner": row["owner"]} for row in public["Items"]],
                      conversations=[{"id": row["conversation"], "name": row["name"], "poet": row["poet"]}
@@ -72,6 +75,10 @@ def chat_request(event, member, reply):
     else:
         return reply(403, error="Conversation unavailable.")
 
+    owner = chat_owner(thread, group, room)
+    if route in ("GET /chat/{thread}/moderation", "PUT /chat/{thread}/moderation"):
+        return chat_moderation_request(event, member, profile, thread, group, room, reply)
+
     def key(entry):
         return {"thread": thread, "entry": entry}
 
@@ -96,18 +103,28 @@ def chat_request(event, member, reply):
         return reply(200, url=url)
 
     if route == "GET /chat/{thread}":
+        read_through = chat_sequence(thread)
         options = {"KeyConditionExpression": Key("thread").eq(thread) & Key("entry").begins_with("M#"),
                    "ConsistentRead": True, "ScanIndexForward": False, "Limit": 30}
         cursor = (event.get("queryStringParameters") or {}).get("cursor")
         if cursor:
-            if not re.fullmatch(r"M#\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z#[a-f0-9-]{36}", cursor):
+            if not CHAT_MESSAGE_ENTRY.fullmatch(cursor):
                 return reply(400, error="Invalid message cursor.")
             options["ExclusiveStartKey"] = key(cursor)
         result = messages.query(**options)
         rows = [{"id": row["id"], "entry": row["entry"], "authorId": row["authorId"], "authorName": row["authorName"],
                  "body": row["body"], "image": row.get("image"), "createdAt": row["createdAt"]}
                 for row in result["Items"] if not row.get("hidden") and allowed(row["authorId"])]
-        return reply(200, canSend=can_send, privateImagesAllowed=images_allowed if other else privacy_settings(profile)["privateImages"] if group else True,
+        authors = {member: profile}
+        peer_ids = {row["authorId"] for row in rows} - {member}
+        if peer_ids:
+            batch = database.batch_get_item(RequestItems={table.name: {"Keys": [{"id": author} for author in sorted(peer_ids)], "ConsistentRead": True,
+                "ProjectionExpression": "#id, #photo, #verified, #deleting, #deleted", "ExpressionAttributeNames": {"#id": "id", "#photo": "photo", "#verified": "verifiedAt", "#deleting": "deleting", "#deleted": "deleted"}}})
+            if batch.get("UnprocessedKeys"): return reply(503, error="Chat profiles are busy. Please retry.")
+            authors.update({person["id"]: person for person in batch.get("Responses", {}).get(table.name, [])})
+        photos = {author: person.get("photo", "") for author, person in authors.items()
+                  if person.get("verifiedAt") and not person.get("deleting") and not person.get("deleted")}
+        return reply(200, authorPhotos=photos, owner=owner, canModerate=bool(owner and owner == member), readThrough=None if cursor else read_through, canSend=can_send, privateImagesAllowed=images_allowed if other else privacy_settings(profile)["privateImages"] if group else True,
                      title=title, poet=other, group=parts[1] if group else None, room=parts[1] if room else None, messages=list(reversed(rows)),
                      cursor=(result.get("LastEvaluatedKey") or {}).get("entry"))
 
@@ -120,6 +137,21 @@ def chat_request(event, member, reply):
             raise ValueError()
     except (ValueError, TypeError):
         return reply(400, error="Invalid chat request.")
+    if route == "PUT /chat/{thread}/read":
+        guards = []
+        if other:
+            pair_key, _, _ = social_pair(member, other)
+            guards.append({"ConditionCheck": {"TableName": ledger.name, "Key": typed_values(pair_key),
+                "ConditionExpression": "(attribute_not_exists(block0) OR block0 = :no) AND (attribute_not_exists(block1) OR block1 = :no)",
+                "ExpressionAttributeValues": typed_values({":no": False})}})
+        if group:
+            guards.append({"ConditionCheck": {"TableName": messages.name, "Key": typed_values(key("META")),
+                "ConditionExpression": "contains(members, :member) AND (attribute_not_exists(closed) OR closed = :no)",
+                "ExpressionAttributeValues": typed_values({":member": member, ":no": False})}})
+        if room:
+            guards.append({"ConditionCheck": {"TableName": messages.name, "Key": typed_values(key("META")),
+                "ConditionExpression": "active = :yes", "ExpressionAttributeValues": typed_values({":yes": True})}})
+        return chat_mark_read(thread, member, profile, data.get("through"), guards, reply)
     if not can_send:
         return reply(403, error="This poet is not accepting new private conversations from you.")
     if (route == "POST /chat/{thread}/images" or data.get("image")) and (other or group) and not images_allowed:
@@ -167,7 +199,11 @@ def chat_request(event, member, reply):
         return reply(200, sent=True)
     serializer = TypeSerializer()
     typed = lambda values: {k: serializer.serialize(v) for k, v in values.items()}
-    message = {**key("M#" + stamp + "#" + message_id), "id": message_id, "body": body.strip(),
+    previous_sequence = chat_sequence(thread)
+    if previous_sequence >= CHAT_SEQUENCE_LIMIT: return reply(409, error="Conversation capacity reached.")
+    sequence = previous_sequence + 1
+    stamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    message = {**key("M#9" + str(sequence).zfill(19) + "#" + message_id), "sequence": sequence, "id": message_id, "body": body.strip(),
                "createdAt": stamp, "authorId": member, "authorName": profile.get("name") or "Poetree member"}
     receipt = {**receipt_key, "body": body.strip()}
     if image:
@@ -175,6 +211,9 @@ def chat_request(event, member, reply):
     actions = [{"Put": {"TableName": messages.name, "Item": typed(item),
                        "ConditionExpression": "attribute_not_exists(#entry)",
                        "ExpressionAttributeNames": {"#entry": "entry"}}} for item in (message, receipt)]
+    actions.append({"Update": {"TableName": messages.name, "Key": typed(key("CHATSEQUENCE")),
+        "UpdateExpression": "SET #sequence = :next", "ConditionExpression": "attribute_not_exists(#sequence) OR #sequence = :previous",
+        "ExpressionAttributeNames": {"#sequence": "sequence"}, "ExpressionAttributeValues": typed({":next": sequence, ":previous": previous_sequence})}})
     actions.append(recipient_condition(member, profile, require_policy=True))
     if group:
         actions.append({"ConditionCheck": {"TableName": messages.name, "Key": typed(key("META")),

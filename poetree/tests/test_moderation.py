@@ -58,6 +58,10 @@ class ModerationTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.api["moderation_target"]("message", {"thread": "g." + self.id, "entry": "M#2026-12-26T00:00:00.000Z#" + self.id}, "invitee")
 
+    def test_sequenced_chat_messages_remain_reportable(self):
+        _, key, _ = self.api["moderation_target"]("message", {"thread": "r.cafe", "entry": "M#9" + str(1).zfill(19) + "#" + self.id}, "member")
+        self.assertEqual(key["thread"], "r.cafe")
+
     def test_arbitrary_message_partitions_cannot_be_reported(self):
         with self.assertRaises(PermissionError):
             self.api["moderation_target"]("message", {"thread": "REPORTS", "entry": "M#2026-12-26T00:00:00.000Z#" + self.id}, "member")

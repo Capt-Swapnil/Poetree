@@ -22,7 +22,7 @@ def policy_status(profile):
 
 def policy_required_route(event):
     route = event["requestContext"]["routeKey"]
-    if route.startswith(("GET /chat", "POST /chat")):
+    if route.startswith(("GET /chat", "POST /chat", "PUT /chat")):
         return True
     if route in ("PUT /account/username", "POST /poems", "POST /poems/{id}/comments", "PUT /poems/{id}/themes", "POST /rooms", "POST /groups", "GET /groups/{id}"):
         return True

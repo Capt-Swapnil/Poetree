@@ -80,7 +80,7 @@ class PolicyTests(unittest.TestCase):
         self.assertTrue(self.api['policy_status'](profile)['required'])
 
     def test_guarded_routes_and_accessible_privacy_controls(self):
-        for route in ('POST /poems', 'POST /poems/{id}/comments', 'GET /chat', 'GET /chat/{id}/images/{image}', 'POST /chat/{id}/images', 'POST /groups', 'POST /rooms'):
+        for route in ('POST /poems', 'POST /poems/{id}/comments', 'GET /chat', 'GET /chat/unread', 'PUT /chat/{thread}/read', 'GET /chat/{thread}/moderation', 'PUT /chat/{thread}/moderation', 'GET /chat/{id}/images/{image}', 'POST /chat/{id}/images', 'POST /groups', 'POST /rooms'):
             self.assertTrue(self.api['policy_required_route']({'requestContext': {'routeKey': route}}), route)
         for route in ('GET /poems', 'GET /profiles/{id}', 'DELETE /poems/{id}', 'GET /account/settings', 'PUT /account/settings', 'POST /account/delete', 'POST /reports', 'GET /account/policies'):
             self.assertFalse(self.api['policy_required_route']({'requestContext': {'routeKey': route}}), route)

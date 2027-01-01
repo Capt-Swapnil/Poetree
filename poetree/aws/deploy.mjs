@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const officialRoomOwner = JSON.parse(readFileSync(new URL("./official-room-owner.json", import.meta.url), "utf8"));
+if (!/^[A-Za-z0-9_-]{1,128}$/.test(officialRoomOwner.memberId)) throw new Error("Configure the verified official-room owner account ID.");
 const policyCatalog = JSON.parse(readFileSync(new URL("../dist/policies/manifest.json", import.meta.url), "utf8"));
 const policySnapshot = readFileSync(new URL("../dist/policies/" + policyCatalog.bundleVersion + ".html", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 if (createHash("sha256").update(policySnapshot).digest("hex") !== policyCatalog.contentHash) throw new Error("Policy snapshot hash differs. Create a new immutable policy version.");
@@ -181,9 +183,9 @@ const resources = {
     Layers: [ref("ImageDecoder")],
     Handler: "index.handler",
     Timeout: 60,
-    Environment: { Variables: { USER_POOL_ID: ref("Users"), ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), NOTIFICATIONS_TABLE:ref("Notifications"), ORIGIN_KEY: ref("OriginKey") } },
+    Environment: { Variables: { USER_POOL_ID: ref("Users"), ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), NOTIFICATIONS_TABLE:ref("Notifications"), ORIGIN_KEY: ref("OriginKey"), OFFICIAL_ROOM_OWNER_ID: officialRoomOwner.memberId } },
     Code: { ZipFile: "import zlib, base64\nexec(compile(zlib.decompress(base64.b64decode('" +
-      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "moderation.py", "search.py", "settings.py", "deletion.py", "images.py", "safety.py", "policies.py", "profiles.py", "usernames.py", "account.py"].map(path =>
+      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "unread.py", "room-moderation.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "moderation.py", "search.py", "settings.py", "deletion.py", "images.py", "safety.py", "policies.py", "profiles.py", "usernames.py", "account.py"].map(path =>
         readFileSync(new URL(path, import.meta.url), "utf8").replace("json.loads('__POLICY_CATALOG_JSON__')", "json.loads(" + JSON.stringify(JSON.stringify(policyCatalog)) + ")")).join("\n"))).toString("base64") +
       "')), 'poetree.py', 'exec'))\n" },
   }),
@@ -319,7 +321,7 @@ for (const [name, path] of Object.entries({
   GetLike: "GET /poems/{id}/like", SetLike: "PUT /poems/{id}/like", AddComment: "POST /poems/{id}/comments",
   ReadWallet: "GET /account/wallet", SendGift: "POST /account/wallet/gifts",
   ReadRelationship: "GET /relationships/{id}", WriteRelationship: "PUT /relationships/{id}",
-  ChatIndex: "GET /chat", ReadChat: "GET /chat/{thread}", SendChat: "POST /chat/{thread}",
+  ChatModeration: "GET /chat/{thread}/moderation", ModerateChat: "PUT /chat/{thread}/moderation", ChatUnread: "GET /chat/unread", MarkChatRead: "PUT /chat/{thread}/read", ChatIndex: "GET /chat", ReadChat: "GET /chat/{thread}", SendChat: "POST /chat/{thread}",
   ReadMembership: "GET /account/membership", CreateRoom: "POST /rooms",
   ReportContent: "POST /reports", ModerationQueue: "GET /admin/reports",
   ModerationReport: "GET /admin/reports/{id}", ModerateReport: "POST /admin/reports/{id}",

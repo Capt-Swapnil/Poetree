@@ -107,7 +107,7 @@ def handler(event, _context):
         return moderation_request(event, claims["sub"], response)
     if route in ("GET /account/membership", "POST /rooms", "GET /rooms/{id}", "PUT /rooms/{id}"):
         return premium_request(event, claims["sub"], response)
-    if route.startswith(("GET /chat", "POST /chat")):
+    if route.startswith(("GET /chat", "POST /chat", "PUT /chat")):
         return chat_request(event, claims["sub"], response)
     if route in ("POST /groups", "GET /groups/{id}", "PUT /groups/{id}"):
         return group_request(event, claims["sub"], response)

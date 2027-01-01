@@ -873,6 +873,7 @@ async function hiddenLine() {
     }
     for (const u of users) {
       for (const thread of [
+        "U#" + u.id,
         "ABUSE#" + u.id,
         "ACCOUNTREVIEW#" + u.id,
         "ACCOUNTRECEIPT#" + u.id,

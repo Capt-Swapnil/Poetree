@@ -12,6 +12,7 @@ export function createChat({
   policyGate = () => true,
   toast,
   icon,
+  unreadChanged = () => {},
 }) {
   let current = "",
     generation = 0,
@@ -31,6 +32,74 @@ export function createChat({
     search = "";
   const drafts = new Map(),
     activity = new Map();
+  let unreadOwner = "",
+    unreadCounts = {},
+    unreadRevision = 0,
+    unreadTimer,
+    pollingUnread = false;
+  const acknowledged = new Map();
+  function unreadCount() {
+    if (unreadOwner !== account()?.id) return 0;
+    return Object.values(unreadCounts).reduce((total, count) => total + count, 0);
+  }
+  function updateUnread(counts) {
+    unreadOwner = account()?.id || "";
+    unreadCounts = Object.fromEntries(
+      Object.entries(counts || {}).filter(
+        ([thread, count]) => /^[dgpr]\./.test(thread) && Number.isSafeInteger(count) && count >= 0,
+      ),
+    );
+    unreadChanged();
+    if (panel.querySelector(".conversation-list")) sidebar();
+  }
+  async function pollUnread() {
+    const member = account();
+    if (!member?.country || member.policyAcceptance?.required || document.hidden || pollingUnread)
+      return;
+    if (unreadOwner !== member.id) {
+      unreadCounts = {};
+      acknowledged.clear();
+      unreadOwner = member.id;
+      unreadRevision++;
+      unreadChanged();
+    }
+    const revision = unreadRevision;
+    pollingUnread = true;
+    try {
+      const data = await request("/chat/unread", { authenticated: true });
+      if (account()?.id === member.id && revision === unreadRevision)
+        updateUnread(data.unreadCounts);
+    } catch {
+      // Keep the last confirmed count until the next refresh; do not invent a zero.
+    } finally {
+      pollingUnread = false;
+    }
+  }
+  function startUnread() {
+    clearInterval(unreadTimer);
+    unreadTimer = setInterval(() => void pollUnread(), 30000);
+    void pollUnread();
+  }
+  async function acknowledge(thread, through) {
+    if (!Number.isSafeInteger(through) || through < 0 || document.hidden) return;
+    const member = account()?.id;
+    if (!member || (acknowledged.get(thread) ?? -1) >= through) return;
+    unreadRevision++;
+    try {
+      const data = await request("/chat/" + thread + "/read", {
+        method: "PUT",
+        authenticated: true,
+        body: { through },
+      });
+      if (account()?.id !== member) return;
+      acknowledged.set(thread, Math.max(acknowledged.get(thread) ?? -1, through));
+      unreadRevision++;
+      if (Number.isSafeInteger(data.unreadCount) && data.unreadCount >= 0)
+        updateUnread({ ...unreadCounts, [thread]: data.unreadCount });
+    } catch {
+      // Retry while the conversation is visible. A failed write must not clear the badge.
+    }
+  }
   function capture() {
     const form = panel.querySelector("#live-message");
     if (current && form?.dataset.thread === current)
@@ -92,6 +161,13 @@ export function createChat({
             "</span>" +
             '<span class="conversation-summary"><span class="conversation-name">' +
             safe(row.name) +
+            ((unreadCounts[row.id] || 0) > 0
+              ? '<span class="badge conversation-unread" aria-label="' +
+                unreadCounts[row.id] +
+                ' unread messages">' +
+                unreadCounts[row.id] +
+                "</span>"
+              : "") +
             '</span><span class="conversation-type">' +
             safe(row.label) +
             "</span>" +
@@ -175,12 +251,17 @@ export function createChat({
       "chat conversation-drawer",
     );
     const heading = panel.querySelector("#heading");
+    const readRevision = unreadRevision;
     try {
       const data = await request(
         "/chat" + (roomCursor ? "?" + new URLSearchParams({ roomCursor }) : ""),
         { authenticated: true },
       );
       if (!heading.isConnected || !panel.open) return;
+      if (readRevision === unreadRevision) {
+        unreadRevision++;
+        updateUnread(data.unreadCounts);
+      }
       directory = {
         ...data,
         rooms: roomCursor
@@ -259,13 +340,19 @@ export function createChat({
     sidebar();
     await refresh(generation);
   }
+  function messageAvatar(m) {
+    const photo = m.authorId === account()?.id ? account()?.photo : m.authorPhoto;
+    return photo ? '<img src="' + safe(photo) + '" alt="">' : "P";
+  }
   function markup(m) {
     return (
       '<article class="live-bubble ' +
       (m.authorId === account()?.id ? "own" : "") +
       '" data-message-id="' +
       m.id +
-      '"><span class="conversation-message-avatar" aria-hidden="true">P</span><div class="conversation-message-content"><header>' +
+      '"><span class="conversation-message-avatar" aria-hidden="true">' +
+      messageAvatar(m) +
+      '</span><div class="conversation-message-content"><header>' +
       button("publicProfile:" + m.authorId, safe(m.authorName), "poem-author") +
       '<time datetime="' +
       safe(m.createdAt) +
@@ -333,6 +420,18 @@ export function createChat({
           : data.room
             ? button("managePublicRoom:" + data.room, "Room info", "link")
             : "Official room";
+      if (data.owner)
+        panel.querySelector(".chat-peer").innerHTML += button(
+          "publicProfile:" + data.owner,
+          "Owner / moderator",
+          "link",
+        );
+      if (data.canModerate)
+        panel.querySelector(".chat-peer").innerHTML += button(
+          "chatModeration:" + thread,
+          "Moderate messages",
+          "outline",
+        );
       if (!older) {
         const newest = new Set(data.messages.map((m) => m.id));
         if (list.children.length <= 30)
@@ -340,6 +439,11 @@ export function createChat({
             if (!newest.has(node.dataset.messageId)) node.remove();
       }
       for (const m of older ? [...data.messages].reverse() : data.messages) {
+        m.authorPhoto = data.authorPhotos?.[m.authorId] ?? m.authorPhoto ?? "";
+        const existing = list.querySelector(
+          '[data-message-id="' + m.id + '"] .conversation-message-avatar',
+        );
+        if (existing) existing.innerHTML = messageAvatar(m);
         if (!list.querySelector('[data-message-id="' + m.id + '"]'))
           list.insertAdjacentHTML(older ? "afterbegin" : "beforeend", markup(m));
       }
@@ -351,6 +455,9 @@ export function createChat({
       panel.querySelector(".chat-older").innerHTML = cursor
         ? button("olderChat", "Load earlier messages", "outline")
         : "";
+      if (!older && ticket === generation && list.isConnected && !document.hidden)
+        await acknowledge(thread, data.readThrough);
+      if (ticket !== generation || !list.isConnected) return;
       const deliveryError = panel.querySelector(".chat-error");
       deliveryError.hidden = data.canSend !== false;
       if (data.canSend === false)
@@ -384,7 +491,10 @@ export function createChat({
   }
   document.addEventListener("visibilitychange", () => {
     clearTimeout(timer);
-    if (!document.hidden && current) void refresh(generation);
+    if (!document.hidden) {
+      void pollUnread();
+      if (current) void refresh(generation);
+    }
   });
   async function pick(file) {
     if (!file) return;
@@ -717,16 +827,21 @@ export function createChat({
         data.name,
         "<h3>Members</h3>" +
           profiles
-            .map((p) =>
-              button(
-                "publicProfile:" + p.id,
-                safe(p.name) + (p.id === data.owner ? " · Owner" : ""),
-                "list",
-              ),
+            .map(
+              (p) =>
+                button(
+                  "publicProfile:" + p.id,
+                  safe(p.name) + (p.id === data.owner ? " · Owner / moderator" : ""),
+                  "list",
+                ) +
+                (data.owner === account().id && p.id !== data.owner
+                  ? button("confirmGroupRemove:" + id + ":" + p.id, "Remove member", "link")
+                  : ""),
             )
             .join("") +
           (data.owner === account().id
-            ? "<p>Invite poets using “Invite to group” on their profiles.</p>"
+            ? "<p>You own and moderate this group. Invite poets from their profiles.</p>" +
+              button("chatModeration:g." + id, "Moderate messages", "outline")
             : "") +
           button("leaveLiveGroup:" + id, "Leave group", "outline"),
         "chat",
@@ -736,7 +851,119 @@ export function createChat({
     }
   }
 
+  let moderationThread = "",
+    moderationItems = [],
+    moderationCursor = null;
+  async function moderate(thread, cursor = "") {
+    stop();
+    if (!eligible()) return;
+    show("Chat moderation", '<p role="status">Loading messages…</p>', "chat");
+    const heading = panel.querySelector("#heading");
+    try {
+      const data = await request(
+        "/chat/" + thread + "/moderation" + (cursor ? "?" + new URLSearchParams({ cursor }) : ""),
+        { authenticated: true },
+      );
+      if (!heading.isConnected) return;
+      moderationThread = thread;
+      moderationItems = data.messages;
+      moderationCursor = data.cursor;
+      show(
+        "Chat moderation",
+        "<p>You moderate this conversation only. Give a reason for each decision; decisions are recorded.</p>" +
+          (data.messages
+            .map(
+              (m, i) =>
+                '<section class="settings-section"><strong>' +
+                safe(m.authorName) +
+                '</strong><p dir="auto">' +
+                safe(m.body || "Image message") +
+                "</p><p>" +
+                (m.hidden ? "Hidden" : "Visible") +
+                "</p>" +
+                (m.hidden && m.restorable === false
+                  ? "<p>Controlled by site moderation.</p>"
+                  : button(
+                      "moderateChatMessage:" + i,
+                      m.hidden ? "Restore message" : "Hide message",
+                      "outline",
+                    )) +
+                "</section>",
+            )
+            .join("") || "<p>No messages yet.</p>") +
+          (moderationCursor ? button("moreChatModeration", "Older messages", "outline") : "") +
+          button("liveThread:" + thread, "Back to chat", "link"),
+        "chat",
+      );
+    } catch (error) {
+      if (heading.isConnected)
+        show(
+          "Chat moderation",
+          '<p role="alert">' +
+            safe(error.message) +
+            "</p>" +
+            button("liveThread:" + thread, "Back to chat", "link"),
+          "chat",
+        );
+    }
+  }
+  function moderationForm(index) {
+    const message = moderationItems[Number(index)];
+    if (!message) return;
+    const action = message.hidden ? "restore" : "hide";
+    show(
+      action === "hide" ? "Hide this message?" : "Restore this message?",
+      '<form id="chat-moderation" class="form"><input name="entry" type="hidden" value="' +
+        safe(message.entry) +
+        '"><input name="moderationAction" type="hidden" value="' +
+        action +
+        '"><input name="requestId" type="hidden" value="' +
+        crypto.randomUUID() +
+        '"><label>Reason<textarea name="note" required maxlength="1000"></textarea></label><p role="alert" hidden></p><button class="primary" type="submit">Save moderation decision</button></form>' +
+        button("chatModeration:" + moderationThread, "Cancel", "link"),
+      "chat",
+    );
+  }
+  async function saveModeration(form) {
+    const submit = form.querySelector("button[type=submit]");
+    submit.disabled = true;
+    try {
+      await request("/chat/" + moderationThread + "/moderation", {
+        method: "PUT",
+        authenticated: true,
+        body: {
+          entry: form.elements.entry.value,
+          action: form.elements.moderationAction.value,
+          id: form.elements.requestId.value,
+          note: form.elements.note.value,
+        },
+      });
+      void pollUnread();
+      if (form.isConnected) await moderate(moderationThread);
+    } catch (error) {
+      if (form.isConnected) {
+        const label = form.querySelector('[role="alert"]');
+        label.hidden = false;
+        label.textContent = error.message;
+      }
+    } finally {
+      submit.disabled = false;
+    }
+  }
+  function confirmGroupRemove(id, poet) {
+    show(
+      "Remove group member?",
+      "<p>This poet will lose access to the group. They can rejoin only after a new invitation.</p>" +
+        button("removeLiveGroup:" + id + ":" + poet, "Remove member", "primary") +
+        button("manageGroup:" + id, "Cancel", "outline"),
+      "chat",
+    );
+  }
   return {
+    saveModeration,
+    unreadCount,
+    startUnread,
+    pollUnread,
     stop,
     publishRoom,
     create,
@@ -746,6 +973,11 @@ export function createChat({
     pick,
     open,
     actions: {
+      chatModeration: moderate,
+      moderateChatMessage: moderationForm,
+      moreChatModeration: () => moderate(moderationThread, moderationCursor),
+      confirmGroupRemove,
+      removeLiveGroup: (id, poet) => updateGroup(id, "remove", poet),
       chatFilter: (kind) => {
         if (["all", "room", "group", "direct"].includes(kind)) {
           filter = kind;

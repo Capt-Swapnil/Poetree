@@ -14,14 +14,21 @@ let browser,
   const sent = [],
     reports = [],
     errors = [];
-  let joined = false;
+  let joined = false,
+    failNextRead = false,
+    removedMember = false;
+  const readPositions = new Map(),
+    watchedRooms = new Set(),
+    moderationActions = [];
   const member = {
     id: "reader",
     name: "Layout reader",
     country: "IN",
     setup: true,
     leaves: 25,
-    photo: "",
+    photo:
+      "data:image/jpeg;base64," +
+      readFileSync(join(__dirname, "../dist/assets/1.jpg")).toString("base64"),
     bio: "",
     policyAcceptance: { required: false },
     ignoredUsers: [],
@@ -41,14 +48,55 @@ let browser,
           ["reader", "Layout reader", "Yes. Looking forward to reading everyone’s work."],
         ].map(([authorId, authorName, body], index) => ({
           id: "initial-" + index,
-          entry: "M#initial-" + index,
+          entry:
+            "M#9" +
+            String(index + 1).padStart(19, "0") +
+            "#" +
+            String(index + 1).padStart(8, "0") +
+            "-0000-4000-8000-000000000000",
+          sequence: index + 1,
+          authorPhoto: member.photo,
           authorId,
           authorName,
           body,
           createdAt: new Date(Date.now() - (6 - index) * 60000).toISOString(),
         })),
       );
+    if (!readPositions.has(thread)) readPositions.set(thread, 6);
     return roomMessages.get(thread);
+  }
+  function unreadData() {
+    const threads = ["d.mira.reader", "d.reader.ren", "g." + group, ...watchedRooms];
+    const unreadCounts = Object.fromEntries(
+      threads.map((thread) => [
+        thread,
+        messages(thread).filter(
+          (message) =>
+            message.sequence > readPositions.get(thread) &&
+            message.authorId !== "reader" &&
+            !message.hidden,
+        ).length,
+      ]),
+    );
+    return { unreadCounts, unreadCount: Object.values(unreadCounts).reduce((a, b) => a + b, 0) };
+  }
+  function incoming(thread) {
+    const sequence = messages(thread).length + 1;
+    messages(thread).push({
+      id: "incoming-" + sequence,
+      sequence,
+      entry:
+        "M#9" +
+        String(sequence).padStart(19, "0") +
+        "#" +
+        String(sequence).padStart(8, "0") +
+        "-0000-4000-8000-000000000000",
+      authorId: "mira",
+      authorName: "Mira",
+      authorPhoto: member.photo,
+      body: "A real incoming fixture message",
+      createdAt: new Date().toISOString(),
+    });
   }
   browser = await chromium.launch({ channel: "chrome" });
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
@@ -68,8 +116,10 @@ let browser,
       data = { comments: [], likeCount: 0, commentCount: 0 };
     else if (/^\/poems\/.+\/like$/.test(path))
       data = { liked: false, likeCount: 0, commentCount: 0 };
+    else if (path === "/chat/unread") data = unreadData();
     else if (path === "/chat")
       data = {
+        ...unreadData(),
         membership: { active: false },
         roomCursor: null,
         rooms: [
@@ -88,6 +138,51 @@ let browser,
     else if (path === "/groups/" + invitation && method === "PUT") {
       joined = true;
       data = { saved: true };
+    } else if (path === "/groups/" + group) {
+      if (method === "PUT") removedMember = route.request().postDataJSON().action === "remove";
+      data =
+        method === "PUT"
+          ? { saved: true }
+          : {
+              id: group,
+              name: "The Poetry Circle",
+              owner: "reader",
+              moderators: ["reader"],
+              members: removedMember ? ["reader"] : ["reader", "mira"],
+              joined: true,
+            };
+    } else if (/^\/chat\/[^/]+\/read$/.test(path)) {
+      const thread = path.split("/")[2];
+      if (failNextRead) {
+        failNextRead = false;
+        status = 503;
+        data = { error: "Retry this private read update." };
+      } else {
+        readPositions.set(
+          thread,
+          Math.max(readPositions.get(thread) || 0, route.request().postDataJSON().through),
+        );
+        if (/^[rp]\./.test(thread)) watchedRooms.add(thread);
+        data = { saved: true, unreadCount: unreadData().unreadCounts[thread] || 0 };
+      }
+    } else if (/^\/chat\/[^/]+\/moderation$/.test(path)) {
+      const thread = path.split("/")[2];
+      if (method === "PUT") {
+        const decision = route.request().postDataJSON();
+        moderationActions.push(decision);
+        const target = messages(thread).find((message) => message.entry === decision.entry);
+        target.hidden = decision.action === "hide";
+        target.hiddenAuthority = "owner";
+        data = { saved: true };
+      } else
+        data = {
+          owner: "reader",
+          messages: messages(thread).map((message) => ({
+            ...message,
+            restorable: message.hiddenAuthority === "owner",
+          })),
+          cursor: null,
+        };
     } else if (/^\/chat\/[^/]+\/images$/.test(path)) data = { image: imageId };
     else if (/^\/chat\/[^/]+\/images\//.test(path))
       data = { url: "https://poetree-fixture.s3.amazonaws.com/layout.jpg" };
@@ -98,13 +193,17 @@ let browser,
         sent.push({ thread, ...body });
         messages(thread).push({
           ...body,
-          entry: "M#" + body.id,
+          entry: "M#9" + String(messages(thread).length + 1).padStart(19, "0") + "#" + body.id,
+          sequence: messages(thread).length + 1,
           authorId: "reader",
           authorName: member.name,
         });
         data = { sent: true };
       } else
         data = {
+          readThrough: messages(thread).length,
+          owner: thread.startsWith("d.") ? "" : "reader",
+          canModerate: !thread.startsWith("d."),
           title: thread.startsWith("g.")
             ? thread.includes(invitation)
               ? "Nature notebook"
@@ -120,7 +219,10 @@ let browser,
           group: thread.startsWith("g.") ? thread.slice(2) : null,
           canSend: !thread.endsWith(".ren"),
           privateImagesAllowed: !thread.startsWith("d."),
-          messages: messages(thread),
+          authorPhotos: { reader: member.photo, mira: member.photo, aarav: member.photo },
+          messages: messages(thread)
+            .filter((message) => !message.hidden)
+            .map(({ authorPhoto, ...message }) => message),
           cursor: null,
         };
     } else if (path === "/reports") {
@@ -154,8 +256,15 @@ let browser,
   stage = "desktop unified directory";
   await page.goto(home);
   await page.locator("#top .account").waitFor();
-  // The AWS directory has no unread-count field. Demo badges must stay out of live navigation.
+  // Empty real inboxes start without a badge; incoming messages drive the count.
   assert.equal(await page.locator('#left [data-a="nav:Messages"] .badge').count(), 0);
+  incoming("d.mira.reader");
+  incoming("d.mira.reader");
+  incoming("g." + group);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForFunction(
+    () => document.querySelector('#left [data-a="nav:Messages"] .badge')?.textContent === "3",
+  );
   await page.locator('#left [data-a="nav:Chat rooms"]').click();
   await drawer.locator(".conversation-row").first().waitFor();
   await choose("r.cafe");
@@ -167,6 +276,9 @@ let browser,
   stage = "drafts and image sharing";
   await textarea.fill("A little draft to keep");
   await choose("g." + group);
+  await page.waitForFunction(
+    () => document.querySelector('#left [data-a="nav:Messages"] .badge')?.textContent === "2",
+  );
   await choose("r.cafe");
   assert.equal(await textarea.inputValue(), "A little draft to keep");
   await page
@@ -182,13 +294,21 @@ let browser,
   assert.equal(sent[0].thread, "r.cafe");
   assert.equal(sent[0].image, imageId);
   await page.getByRole("button", { name: "View image", exact: true }).click();
-  await page.locator(".live-bubble img").waitFor();
+  await page.getByRole("img", { name: "Shared image", exact: true }).waitFor();
   stage = "filters and messaging preferences";
   await drawer.locator('[data-a="chatFilter:direct"]').click();
   assert.equal(await drawer.locator(".conversation-row").count(), 2);
   await page.locator("#conversation-search").fill("MIRA");
   assert.equal(await drawer.locator(".conversation-row").count(), 1);
+  failNextRead = true;
+  const failedAck = page.waitForResponse(
+    (response) => response.url().endsWith("/d.mira.reader/read") && response.status() === 503,
+  );
   await choose("d.mira.reader");
+  await failedAck;
+  assert.equal(await page.locator('#left [data-a="nav:Messages"] .badge').textContent(), "2");
+  await drawer.locator('[data-a="refreshChatList"]').click();
+  await page.waitForFunction(() => !document.querySelector('#left [data-a="nav:Messages"] .badge'));
   assert.equal(await page.locator("#chat-image-file").isDisabled(), true);
   assert.equal(await textarea.isDisabled(), false);
   await page.locator("#conversation-search").fill("");
@@ -229,9 +349,65 @@ let browser,
   await page.getByRole("heading", { name: "Report received", exact: true }).waitFor();
   assert.equal(reports.length, 1);
   assert.equal(reports[0].kind, "message");
+  stage = "profile photos and scoped owner moderation";
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.locator('#left [data-a="nav:Chat rooms"]').click();
+  await textarea.waitFor();
+  await choose("r.cafe");
+  assert.ok(await drawer.locator(".live-bubble.own .conversation-message-avatar img").count());
+  assert.ok(
+    await drawer.locator(".live-bubble:not(.own) .conversation-message-avatar img").count(),
+  );
+  messages("r.cafe")[1].hidden = true;
+  messages("r.cafe")[1].hiddenAuthority = "site";
+  await drawer.getByRole("button", { name: "Moderate messages", exact: true }).click();
+  await page.getByText("Controlled by site moderation.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Hide message", exact: true }).first().click();
+  await page.locator("#chat-moderation textarea").fill("Keep this room welcoming.");
+  await page.locator("#chat-moderation button[type=submit]").click();
+  await page.getByRole("button", { name: "Restore message", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Restore message", exact: true }).click();
+  await page.locator("#chat-moderation textarea").fill("Reviewed and restored.");
+  await page.locator("#chat-moderation button[type=submit]").click();
+  await page.getByRole("button", { name: "Back to chat", exact: true }).click();
+  await textarea.waitFor();
+  assert.deepEqual(
+    moderationActions.map((action) => action.action),
+    ["hide", "restore"],
+  );
+  await choose("g." + group);
+  await drawer.getByRole("button", { name: "Group info", exact: true }).click();
+  await page.getByRole("button", { name: /Owner \/ moderator/ }).waitFor();
+  await page.getByRole("button", { name: "Remove member", exact: true }).click();
+  await page.getByRole("button", { name: "Remove member", exact: true }).click();
+  await textarea.waitFor();
+  assert.equal(removedMember, true);
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await page.locator("#top .account").waitFor();
+  await page.waitForFunction(() => !document.querySelector('#left [data-a="nav:Messages"] .badge'));
+  stage = "default photo and new arrivals after reload";
+  member.photo = "";
+  await page.reload();
+  await page.locator("#top .account").waitFor();
+  await page.locator('#left [data-a="nav:Chat rooms"]').click();
+  await textarea.waitFor();
+  assert.equal(
+    await drawer.locator(".live-bubble.own .conversation-message-avatar img").count(),
+    0,
+  );
+  assert.ok(await drawer.locator(".live-bubble.own .conversation-message-avatar").count());
+  incoming("d.mira.reader");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForFunction(
+    () => document.querySelector('#left [data-a="nav:Messages"] .badge')?.textContent === "1",
+  );
+  await choose("d.mira.reader");
+  await page.waitForFunction(() => !document.querySelector('#left [data-a="nav:Messages"] .badge'));
   assert.deepEqual(errors, []);
   console.log(
-    "PASS isolated conversations UI: no demo unread badge, right sidebar, rooms/groups/personal messages, search/filters, per-thread drafts, image send/view, privacy restrictions, group invitations, reporting, Escape and 320/390/1440px layouts. No AWS messages or users created.",
+    "PASS isolated conversations UI: actual unread totals, per-chat clearing/retry/reload, profile photos, owner moderation/removal, right sidebar, rooms/groups/personal messages, search/filters, per-thread drafts, image send/view, privacy restrictions, group invitations, reporting, Escape and 320/390/1440px layouts. No AWS messages or users created.",
   );
 })()
   .catch((error) => {

@@ -30,7 +30,7 @@ def moderation_target(kind, target, member=None):
     if kind != "message":
         raise ValueError("Choose a poem, comment or message.")
     thread = target.get("thread", "")
-    if not isinstance(thread, str) or len(thread) > 270 or not isinstance(entry, str) or not entry.startswith("M#") or not REPORT_ENTRY.fullmatch(entry[2:]):
+    if not isinstance(thread, str) or len(thread) > 270 or not isinstance(entry, str) or not entry.startswith("M#") or not (REPORT_ENTRY.fullmatch(entry[2:]) or re.fullmatch(r"9[0-9]{19}#[a-f0-9-]{36}", entry[2:])):
         raise ValueError("Choose a chat message.")
     parts = thread.split(".")
     allowed = False
@@ -227,6 +227,19 @@ def moderation_request(event, member, reply):
                 "ConditionExpression": "attribute_exists(#pk) AND (attribute_not_exists(#h) OR #h = :before)",
                 "ExpressionAttributeNames": {"#h": "hidden", "#pk": "id" if report["kind"] == "poem" else "entry"},
                 "ExpressionAttributeValues": typed({":before": before})}})
+    if report["kind"] == "message" and action != "dismiss":
+        # A room owner cannot undo a site moderator's visibility decision.
+        for operation in actions:
+            kind = "Update" if "Update" in operation else "ConditionCheck"
+            value = operation.get(kind)
+            if value and value.get("TableName") == store.name and value.get("Key") == typed(target_key):
+                if kind == "ConditionCheck":
+                    operation["Update"] = operation.pop("ConditionCheck")
+                    value["UpdateExpression"] = "SET #authority = :authority"
+                else: value["UpdateExpression"] += ", #authority = :authority"
+                value.setdefault("ExpressionAttributeNames", {})["#authority"] = "hiddenAuthority"
+                value.setdefault("ExpressionAttributeValues", {}).update(typed({":authority": "site"}))
+                break
     try:
         transaction_client.transact_write_items(TransactItems=actions)
     except ClientError as error:

@@ -139,7 +139,9 @@ function nav() {
           "nav:" + title,
           icon(name, 22) +
             title +
-            (title === "Messages" && !hasBackend ? badge(countUnread()) : ""),
+            (title === "Messages"
+              ? badge(hasBackend ? liveChat.unreadCount() : countUnread())
+              : ""),
           title === page || (title === "My profile" && page === "Profile" && profiles.isOwn())
             ? "active"
             : "",
@@ -495,6 +497,7 @@ async function loadAccount() {
     if (!hasSession()) return;
     account = await getAccount();
     liveNotifications.start();
+    liveChat.startUnread();
     key = demoKey + "." + account.id;
     state = Object.assign(initial(), JSON.parse(localStorage.getItem(key) || "{}"));
     render();
@@ -1161,6 +1164,8 @@ document.addEventListener("submit", (e) => {
     id = Number(f.dataset.id),
     body = get("body");
   switch (f.id) {
+    case "chat-moderation":
+      return liveChat.saveModeration(f);
     case "choose-username":
       return submitAccount("/username", "PUT", { username: get("username").toLowerCase() }, () => {
         void profiles.refreshOwn();
@@ -1392,6 +1397,7 @@ const wallet = createWallet({
 const liveChat = createChat({
   icon,
   request,
+  unreadChanged: top,
   button,
   safe,
   show,
