@@ -1,5 +1,7 @@
 # Usernames and public posts verification
 
+This records the initial implementation at `ddc8e51`. Username changes and dedicated Settings pages were added afterward; see [current verification](username-changes-qa.md).
+
 The deployed frontend is https://poetreecaptain.netlify.app/ (Netlify deploy `6b37353c086f9b7d17e13efe`). The AWS account stack update completed before frontend deployment. These additions reuse the existing Lambda/API and DynamoDB tables.
 
 Members can open **My profile**, claim a unique permanent username and copy a clean `/username` URL. Case-insensitive reservations are atomic and remain reserved after account deletion. Email remains the login identifier. Legacy account-ID links continue to work. Profile owners can edit their bio and publish text posts; poems and posts have separate profile tabs. Existing local demo posts are not automatically published.

@@ -1,4 +1,4 @@
-import { usernameFromPath } from "./username-routes.js";
+import { profileIdFromPath, usernameFromPath } from "./username-routes.js";
 import icons from "./icons.js";
 import { createClassics } from "./classics.js";
 import { createProfilePage, profileIdFromHash } from "./profile-page.js";
@@ -57,6 +57,8 @@ let key = demoKey;
 let state = Object.assign(initial(), JSON.parse(localStorage.getItem(key) || "{}"));
 let account = null;
 let accountBusy = false;
+let settingsContent = "";
+let renderedSettingsContent = null;
 let page = "Home",
   homeSection = "latest",
   tab = "For you",
@@ -252,9 +254,22 @@ function post(p) {
 }
 function render() {
   classics.capture();
-  document.body.classList.toggle("viewing-profile", page === "Profile");
+  document.body.classList.toggle("viewing-profile", page === "Profile" || page === "Settings");
   top();
   right();
+  if (page === "Settings") {
+    if (!$("#feed .settings-page") || renderedSettingsContent !== settingsContent) {
+      $("#feed").innerHTML =
+        '<div class="settings-page"><header class="settings-page-header"><h1>Account settings</h1>' +
+        button("copySettingsLink", "Copy settings link", "outline") +
+        "</header><p>Manage your profile, privacy and account. Settings are private to the signed-in account.</p>" +
+        settingsContent +
+        "</div>";
+      renderedSettingsContent = settingsContent;
+    }
+    document.title = "Poetree · Account settings";
+    return;
+  }
   if (page === "Profile") {
     $("#feed").innerHTML = profiles.html();
     document.title = "Poetree · " + profiles.title();
@@ -414,10 +429,12 @@ function chooseUsername() {
   if (!account.country) return countryCheck();
   if (!policyAcceptance.ensure()) return;
   show(
-    "Choose your username",
-    '<form id="choose-username" class="form"><label>Username<input name="username" required minlength="3" maxlength="24" pattern="[a-z0-9][a-z0-9_]{1,22}[a-z0-9]" autocomplete="off" autocapitalize="none" placeholder="captain_swapnil"></label><p>Your public profile link will be ' +
+    account.username ? "Change your username" : "Choose your username",
+    '<form id="choose-username" class="form"><label>Username<input name="username" required minlength="3" maxlength="24" pattern="[a-z0-9][a-z0-9_]{1,22}[a-z0-9]" autocomplete="off" autocapitalize="none" placeholder="captain_swapnil" value="' +
+      safe(account.username || "") +
+      '"></label><p>Your public profile link will be ' +
       safe(location.origin) +
-      '/username.</p><small>Use lowercase letters, numbers and underscores. Usernames cannot currently be changed and stay reserved after account deletion to prevent impersonation.</small><button class="primary" type="submit">Choose username</button></form>',
+      '/username.</p><small>Use lowercase letters, numbers and underscores. Old username links keep opening your profile and stay reserved for you, including after account deletion. You can switch back to a username you previously used.</small><button class="primary" type="submit">Choose username</button></form>',
     "account-dialog",
   );
 }
@@ -457,7 +474,7 @@ function editProfile() {
     editing ? "Edit profile" : "Make it yours",
     `<form id="edit" class="form">
      ${editing ? '<label>Pen name<input name="name" required maxlength="48" value="' + safe(account.name) + '"></label>' : "<p>Add a profile picture and a short bio, or skip this step.</p>"}
-     <div class="username-setting"><strong>Profile link</strong>${account.username ? "<p>" + safe(location.origin + "/" + account.username) + "</p><small>Your username is permanent.</small>" : button("chooseUsername", "Choose a username", "outline")}</div>
+     <div class="username-setting"><strong>Profile link</strong>${account.username ? "<p>" + safe(location.origin + "/" + account.username) + "</p>" + button("chooseUsername", "Change username", "outline") : button("chooseUsername", "Choose a username", "outline")}</div>
      <div class="photo-field"><div id="preview">${avatar(me, 48)}</div>
      ${pickImage("Upload picture", false)}<span class="profile-reset" ${selectedPhoto ? "" : "hidden"}>${button("remove", "Use default", "link", "Use default picture")}</span></div>
      <label>Bio<textarea name="bio" dir="auto" placeholder="A few words about you…" maxlength="240" rows="1" aria-describedby="bio-help">${safe(account.bio)}</textarea><small id="bio-help">Optional · 240 characters</small></label>
@@ -766,7 +783,7 @@ function navigate(where, refreshLive = true) {
           )
           .join(""),
     );
-  if (page === "Profile" || usernameFromPath(location.pathname)) history.pushState(null, "", "/");
+  if (location.pathname !== "/" || page === "Profile") history.pushState(null, "", "/");
   if (where === "Home") {
     homeSection = "latest";
     tab = "For you";
@@ -781,6 +798,13 @@ function navigate(where, refreshLive = true) {
   window.scrollTo(0, 0);
 }
 function run(act) {
+  if (act === "copySettingsLink") {
+    void navigator.clipboard.writeText(location.origin + "/settings").then(
+      () => toast("Settings link copied. Each visitor sees their own account."),
+      () => toast("Copy this page’s address from your browser."),
+    );
+    return;
+  }
   const [a, v, ...extra] = act.split(":"),
     i = Number(v),
     p = item(i);
@@ -1138,7 +1162,10 @@ document.addEventListener("submit", (e) => {
     case "choose-username":
       return submitAccount("/username", "PUT", { username: get("username").toLowerCase() }, () => {
         void profiles.refreshOwn();
-        editProfile(Boolean(account.setup));
+        if (page === "Settings") {
+          panel.close();
+          void accountSettings.open("Username updated. Your old links still work.");
+        } else editProfile(Boolean(account.setup));
       });
     case "profile-poem-search":
       return profiles.search(f);
@@ -1427,7 +1454,7 @@ const discovery = createDiscovery({
   account: () => account,
   poetry,
   reveal: (q) => {
-    if (page === "Profile" || usernameFromPath(location.pathname)) history.pushState(null, "", "/");
+    if (location.pathname !== "/" || page === "Profile") history.pushState(null, "", "/");
     query = q;
     page = "Explore";
     panel.close();
@@ -1442,7 +1469,17 @@ const accountSettings = createAccountSettings({
   show,
   panel,
   account: () => account,
-  accountMenu: () => run("account"),
+  isPageActive: () => page === "Settings",
+  showPage: (content) => {
+    panel.close();
+    liveChat.stop();
+    if (location.pathname !== "/settings" || location.hash)
+      history.pushState(null, "", "/settings");
+    if (page !== "Settings") window.scrollTo(0, 0);
+    page = "Settings";
+    settingsContent = content;
+    render();
+  },
   onDeleted: () => {
     localStorage.removeItem(key);
     account = null;
@@ -1507,7 +1544,11 @@ document.addEventListener("input", (event) => {
 render();
 if (hasBackend) void poetry.load();
 function shared() {
-  const poetId = profileIdFromHash(location.hash);
+  if (/^\/settings\/?$/.test(location.pathname) && !location.hash) {
+    void accountSettings.open();
+    return;
+  }
+  const poetId = profileIdFromPath(location.pathname) || profileIdFromHash(location.hash);
   if (poetId) {
     void profiles.open(poetId, false);
     return;
@@ -1524,7 +1565,7 @@ function shared() {
   if (Number.isInteger(id)) reader(id);
   else if (usernameFromPath(location.pathname))
     void profiles.openUsername(usernameFromPath(location.pathname));
-  else if (page === "Profile" && !location.hash) navigate("Home", false);
+  else if (["Profile", "Settings"].includes(page) && !location.hash) navigate("Home", false);
 }
 window.addEventListener("hashchange", shared);
 window.addEventListener("popstate", () => {

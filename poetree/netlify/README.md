@@ -2,7 +2,7 @@
 
 Primary URL: https://poetreecaptain.netlify.app
 
-Public username pages use `/<username>` through a single-segment SPA rewrite after the explicit policy route. The HTML base points to `/`, so scripts/fonts/images still load on deep links. Usernames exclude reserved application/static paths, normalize case, and resolve through AWS. Existing `#poet-<account-id>` links remain supported and canonicalize to the clean URL when a username exists. Cognito callbacks remain at the origin root; only validated internal profile return paths are restored after sign-in. Root configuration now includes the official Netlify schema reference; redirect property types were checked against that schema.
+Public username pages use `/<username>` and account-ID profile pages use `/profiles/<id>`, through SPA rewrites after the explicit policy route. `/settings` is a dedicated account page: anonymous visitors see a sign-in prompt and signed-in visitors see only their own settings. Old username aliases resolve through AWS and the browser canonicalizes them to the latest username. The HTML base points to `/`, so scripts/fonts/images still load on deep links. Usernames exclude reserved application/static paths, normalize case, and resolve through AWS. Existing `#poet-<account-id>` links remain supported and canonicalize to the clean URL when a username exists. Cognito callbacks remain at the origin root; only validated internal profile return paths are restored after sign-in. Root configuration now includes the official Netlify schema reference; redirect property types were checked against that schema.
 
 Site ID: `1e6875e1-5cd9-43aa-92de-8f4f0d2ca3cc`. The project is in the owner's Netlify Free team. `poetree.netlify.app` was occupied, and the owner selected `poetreecaptain.netlify.app` instead.
 
@@ -37,3 +37,7 @@ Netlify deploys are atomic and include the edge function. Confirm the returned d
 Current policy snapshot `beta-2027-01-01-v3` discloses public usernames, social posts and username reservation after deletion; earlier snapshots remain available. It remains a draft: operator identity, operating country, child-account safeguards and final policies need completion for a general all-ages launch. Existing members must acknowledge the new version before publishing or chatting.
 
 For public-site browser QA, set `POETREE_QA_PUBLIC=1` along with `POETREE_QA_FIXTURE_ONLY=1`, then run `node qa/deployed-flow.cjs`. This mode supplies no preview credentials and tests normal Cognito login, policy gates and AWS permissions. `POETREE_QA_PUBLIC=1 node qa/classics.cjs` checks public reading without loading credentials from SSM.
+
+## Credit-conscious releases
+
+Validate runtime changes locally and batch them into a production release. Each production deployment costs 15 credits on current credit-based plans; Deploy Previews have no deployment charge, but their traffic/compute can still consume credits. See [Netlify billing FAQ](https://docs.netlify.com/manage/billing/billing-for-credit-based-plans/billing-faq-for-credit-based-plans/) and [Deploy Previews](https://www.netlify.com/platform/deploy-previews/). Documentation-only commits need no manual production deployment. The project currently uses manual source uploads, not Git continuous deployment.

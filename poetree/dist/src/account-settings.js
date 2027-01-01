@@ -22,11 +22,12 @@ export function createAccountSettings({
   button,
   safe,
   show,
-  panel,
   account,
-  accountMenu,
+  showPage,
+  isPageActive,
   onDeleted,
 }) {
+  let generation = 0;
   let settings,
     busy = false,
     pendingDestination = "your new email address";
@@ -54,9 +55,13 @@ export function createAccountSettings({
     Date.now() / 1000 <= settings.freshUntil &&
     hasSelfServiceSession();
   async function open(message = "") {
-    if (!account()) return accountMenu();
-    show("Account settings", "<p>Loading settings…</p>", "settings-dialog");
-    const heading = panel.querySelector("#heading");
+    const ticket = ++generation;
+    if (!account())
+      return showPage(
+        "<p>Sign in to manage your own account settings. This link never shares another member’s private settings.</p>" +
+          button("login", "Log in", "primary"),
+      );
+    showPage('<p role="status">Loading settings…</p>');
     try {
       settings = await request("/account/settings", { authenticated: true });
       if (hasSelfServiceSession()) {
@@ -69,12 +74,11 @@ export function createAccountSettings({
           settings.recentAuthentication = false;
         }
       }
-      if (!heading.isConnected || !panel.open) return;
+      if (ticket !== generation || !isPageActive()) return;
       const ids = [
         ...new Set([...(account().ignoredUsers || []), ...(account().blockedUsers || [])]),
       ].slice(0, 30);
-      show(
-        "Account settings",
+      showPage(
         button("reviewPolicies", "Policies and acknowledgements", "list") +
           '<section class="settings-section"><h3>Support and privacy</h3><p>For account help, privacy requests or moderation appeals, email <a href="mailto:poetreecaptain@gmail.com">poetreecaptain@gmail.com</a>.</p></section>' +
           (account().restriction?.state && account().restriction.state !== "active"
@@ -93,6 +97,17 @@ export function createAccountSettings({
           (message ? '<p role="status">' + safe(message) + "</p>" : "") +
           '<section class="settings-section"><h3>Your profile</h3><p>Update your pen name, picture and bio.</p>' +
           button("edit", "Edit profile", "outline") +
+          "</section>" +
+          '<section class="settings-section"><h3>Username and profile link</h3><p>' +
+          (account().username
+            ? safe(location.origin + "/" + account().username)
+            : "Choose a unique username for your public profile.") +
+          "</p><p>Old username links keep working and stay reserved for you, including after account deletion. You can switch back to a name you previously used.</p>" +
+          button(
+            "chooseUsername",
+            account().username ? "Change username" : "Choose username",
+            "outline",
+          ) +
           "</section>" +
           '<section class="settings-section"><h3>Messaging and privacy</h3><form id="account-preferences" class="form"><label>Who can start a new private conversation with you?' +
           select("dmPolicy", settings.dmPolicy) +
@@ -124,17 +139,14 @@ export function createAccountSettings({
           '<section class="settings-section settings-danger"><h3>Delete account</h3><p>Permanently remove your account and content.</p>' +
           button("settingsDelete", "Review account deletion", "outline") +
           "</section>",
-        "settings-dialog",
       );
     } catch (error) {
-      if (heading.isConnected)
-        show(
-          "Account settings",
+      if (ticket === generation && isPageActive())
+        showPage(
           '<p role="alert">' +
             safe(error.message) +
             "</p>" +
             button("settingsReauth", "Sign in again", "outline"),
-          "settings-dialog",
         );
     }
   }

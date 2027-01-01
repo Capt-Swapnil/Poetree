@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validUsername, usernameFromPath, profileReturnPath } from "../dist/src/username-routes.js";
+import {
+  validUsername,
+  usernameFromPath,
+  profileReturnPath,
+  profileIdFromPath,
+} from "../dist/src/username-routes.js";
 test("clean profile paths normalize case and reject reserved/static/private routes", () => {
   assert.equal(usernameFromPath("/Captain_Swapnil"), "captain_swapnil");
   assert.equal(usernameFromPath("/mira_words/"), "mira_words");
@@ -31,4 +36,18 @@ test("login return targets allow only internal profile paths or legacy profile f
     "/mira/child",
   ])
     assert.equal(profileReturnPath(path), "/");
+});
+
+test("settings and ID profile pages have safe login return paths", () => {
+  assert.equal(profileReturnPath("/settings/"), "/settings");
+  assert.equal(profileIdFromPath("/profiles/abc-123/"), "abc-123");
+  assert.equal(profileReturnPath("/profiles/abc-123"), "/profiles/abc-123");
+  for (const path of [
+    "/profiles/a/other",
+    "/profiles/a%2fb",
+    "/settings?next=//bad",
+    "//settings",
+  ]) {
+    assert.equal(profileReturnPath(path), "/");
+  }
 });

@@ -63,7 +63,7 @@ export function createProfilePage({
       sort = sortDraft = "newest";
     }
     if (push && !(active() && same))
-      history.pushState(null, "", byUsername ? "/" + target : "/#poet-" + target);
+      history.pushState(null, "", byUsername ? "/" + target : "/profiles/" + target);
     id = byUsername ? "" : target;
     panel.close();
     activate();
@@ -355,7 +355,7 @@ export function createProfilePage({
     redraw();
   }
   async function share() {
-    const url = location.origin + (data?.username ? "/" + data.username : "/#poet-" + id);
+    const url = location.origin + (data?.username ? "/" + data.username : "/profiles/" + id);
     try {
       await navigator.clipboard.writeText(url);
       toast("Profile link copied");

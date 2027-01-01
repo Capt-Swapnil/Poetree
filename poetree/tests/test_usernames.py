@@ -18,7 +18,9 @@ class UsernameTests(unittest.TestCase):
             reservation = TransactItems[0]["Put"]["Item"]
             update = TransactItems[1]["Update"]
             owner = reservation["owner"]
-            if reservation["entry"] in self.reservations or self.accounts[owner].get("username"): raise Conflict()
+            existing = self.reservations.get(reservation["entry"])
+            expected = update.get("ExpressionAttributeValues", {}).get(":previous")
+            if (existing and existing["owner"] != owner) or self.accounts[owner].get("username") != expected: raise Conflict()
             self.reservations[reservation["entry"]] = reservation
             self.accounts[owner]["username"] = reservation["entry"]
         self.api = runpy.run_path(str(Path(__file__).parents[1] / "aws/usernames.py"), init_globals={
@@ -41,8 +43,19 @@ class UsernameTests(unittest.TestCase):
         self.assertEqual(self.claim("two", "MIRA_WORDS")["status"], 409)
         self.assertNotIn("username", self.accounts["two"])
         self.assertEqual(self.claim("one", "mira_words")["status"], 200)
-        self.assertEqual(self.claim("one", "different_name")["status"], 409)
+        self.assertEqual(self.claim("one", "different_name")["status"], 200)
         self.assertIn("attribute_not_exists(#username)", self.actions[0][1]["Update"]["ConditionExpression"])
+
+    def test_concurrent_rename_cannot_overwrite_another_change(self):
+        self.claim("one", "mira_words")
+        transact = self.api["claim_username"].__globals__["transaction_client"].transact_write_items
+        def race(**kwargs):
+            self.accounts["one"]["username"] = "another_change"
+            return transact(**kwargs)
+        self.api["claim_username"].__globals__["transaction_client"].transact_write_items = race
+        self.assertEqual(self.claim("one", "stale_change")["status"], 409)
+        self.assertNotIn("stale_change", self.reservations)
+        self.assertEqual(self.accounts["one"]["username"], "another_change")
 
     def test_reserved_invalid_and_unverified_claims_do_not_write(self):
         for name in ("admin", "assets", "policies", "ab", "_bad", "bad_", "a" * 25, "name/path"):
@@ -50,6 +63,16 @@ class UsernameTests(unittest.TestCase):
         self.accounts["one"].pop("verifiedAt")
         self.assertEqual(self.claim("one", "valid_name")["status"], 409)
         self.assertEqual(self.actions, [])
+
+    def test_renames_preserve_aliases_and_allow_return_to_own_alias(self):
+        self.claim("one", "mira_words")
+        self.assertEqual(self.claim("one", "mira_poetry")["status"], 200)
+        self.assertIn("#username = :previous", self.actions[-1][1]["Update"]["ConditionExpression"])
+        for name in ("mira_words", "mira_poetry"):
+            result = self.api["username_profile"]({"pathParameters": {"username": name}}, lambda status, **data: {"status": status, **data})
+            self.assertEqual(result, {"status": 200, "id": "one"})
+            self.assertEqual(self.claim("two", name)["status"], 409)
+        self.assertEqual(self.claim("one", "MIRA_WORDS")["username"], "mira_words")
 
     def test_lookup_only_resolves_current_owner_and_keeps_reservation_unrecyclable(self):
         self.claim("one", "mira_words")

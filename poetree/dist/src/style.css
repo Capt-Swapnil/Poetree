@@ -3322,3 +3322,38 @@ dialog.conversation-drawer[open] {
 .policy-confirmed {
   color: #365844;
 }
+
+.settings-page {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 28px;
+  background: var(--paper, white);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.settings-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.settings-page h1 {
+  margin: 0;
+}
+.settings-page .settings-section {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line);
+}
+.settings-page p {
+  overflow-wrap: anywhere;
+}
+.settings-page input,
+.settings-page select {
+  max-width: 100%;
+}
+@media (max-width: 600px) {
+  .settings-page {
+    padding: 18px;
+  }
+}

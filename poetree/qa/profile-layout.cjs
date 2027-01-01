@@ -16,6 +16,7 @@ let browser,
 (async () => {
   const errors = [];
   const socialPosts = [];
+  const aliases = new Set();
   const likes = new Map(),
     comments = new Map();
   const member = {
@@ -52,16 +53,27 @@ let browser,
       rawPath = url.pathname;
     let path = rawPath;
     if (path === "/usernames/mira_words") path = "/profiles/mira";
-    if (member.username && path === "/usernames/" + member.username) path = "/profiles/reader";
+    if (aliases.has(path.slice("/usernames/".length)) && path.startsWith("/usernames/"))
+      path = "/profiles/reader";
     let data = {},
       status = 200;
     if (path === "/account") data = member;
-    else if (path === "/account/username" && req.method() === "PUT") {
+    else if (path === "/account/settings") {
+      if (req.method() === "PUT") Object.assign(member, req.postDataJSON());
+      data = {
+        email: "fictional@example.com",
+        dmPolicy: member.dmPolicy || "everyone",
+        groupInvites: "everyone",
+        privateImages: true,
+        recentAuthentication: false,
+      };
+    } else if (path === "/account/username" && req.method() === "PUT") {
       const username = req.postDataJSON().username;
       if (username === "taken_name") {
         status = 409;
         data = { error: "That username is unavailable." };
       } else {
+        aliases.add(username);
         member.username = username;
         data = member;
       }
@@ -185,10 +197,10 @@ let browser,
   await context.route(config.accountOrigin + "/**", fixtures);
   const local = ["127.0.0.1", "localhost"].includes(new URL(home).hostname);
   if (local)
-    await context.route(new URL(home).origin + "/*", async (route) => {
+    await context.route(new URL(home).origin + "/**", async (route) => {
       if (
         route.request().resourceType() === "document" &&
-        /^\/[a-z0-9_]+$/.test(new URL(route.request().url()).pathname)
+        /^\/(?:[a-z0-9_]+|profiles\/[A-Za-z0-9_-]+)$/.test(new URL(route.request().url()).pathname)
       )
         return route.fulfill({
           contentType: "text/html",
@@ -279,8 +291,13 @@ let browser,
     if (output && width !== 320)
       await page.screenshot({ path: join(output, "poetree-profile-page-" + width + ".png") });
   }
+  stage = "own profile click without username";
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(home);
+  await page.locator('#left [data-a="nav:My profile"]').click();
+  await page.waitForURL((url) => url.pathname === "/profiles/reader");
+  await page.reload();
   stage = "owner editing";
-  await page.goto(home + "#poet-reader");
   await heading.filter({ hasText: "Layout Reader" }).waitFor();
   await page.getByRole("button", { name: "Choose username", exact: true }).click();
   await page.locator("#choose-username input").fill("taken_name");
@@ -334,14 +351,48 @@ let browser,
     .filter({ hasText: "A new public update" })
     .waitFor();
   if (output) await page.screenshot({ path: join(output, "poetree-own-profile-posts.png") });
+  stage = "dedicated settings and username changes";
+  await page.locator('#left [data-a="nav:Settings"]').click();
+  await page.waitForURL((url) => url.pathname === "/settings");
+  await page.locator("#account-preferences").waitFor();
+  assert.equal(await page.locator("dialog[open]").count(), 0);
+  await page.reload();
+  await page.locator("#account-preferences").waitFor();
+  await page.locator('[name="dmPolicy"]').selectOption("following");
+  await page.getByRole("button", { name: "Save privacy settings", exact: true }).click();
+  await page.getByText("Privacy settings saved.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Change username", exact: true }).click();
+  await page.locator("#choose-username input").fill("taken_name");
+  await page.locator("#choose-username button[type=submit]").click();
+  await page.locator("#choose-username [role=alert]").waitFor();
+  await page.locator("#choose-username input").fill("reader_poetry");
+  await page.locator("#choose-username button[type=submit]").click();
+  await page.getByText("Username updated. Your old links still work.", { exact: true }).waitFor();
+  assert.equal(new URL(page.url()).pathname, "/settings");
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 950 });
+    await noOverflow();
+    if (output && width !== 320)
+      await page.screenshot({ path: join(output, "poetree-settings-" + width + ".png") });
+  }
+  await page.goto(home + "layout_reader");
+  await page.waitForURL((url) => url.pathname === "/reader_poetry");
+  await heading.filter({ hasText: "Layout Reader" }).waitFor();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.locator('#left [data-a="nav:Settings"]').click();
+  await page.locator("#account-preferences").waitFor();
+  await page.goBack();
+  await heading.filter({ hasText: "Layout Reader" }).waitFor();
+  await page.goForward();
+  await page.locator("#account-preferences").waitFor();
   stage = "anonymous direct link and unavailable profile";
   const guestContext = await browser.newContext({ viewport: { width: 390, height: 900 } });
   await guestContext.route(config.accountOrigin + "/**", fixtures);
   if (local)
-    await guestContext.route(new URL(home).origin + "/*", async (route) => {
+    await guestContext.route(new URL(home).origin + "/**", async (route) => {
       if (
         route.request().resourceType() === "document" &&
-        /^\/[a-z0-9_]+$/.test(new URL(route.request().url()).pathname)
+        /^\/(?:[a-z0-9_]+|profiles\/[A-Za-z0-9_-]+)$/.test(new URL(route.request().url()).pathname)
       )
         return route.fulfill({
           contentType: "text/html",
@@ -351,6 +402,10 @@ let browser,
     });
   const guest = await guestContext.newPage();
   guest.on("pageerror", (error) => errors.push(error.message));
+  await guest.goto(home + "settings");
+  await guest.locator("#feed").getByText("Sign in to manage", { exact: false }).waitFor();
+  assert.equal(await guest.locator("#account-preferences").count(), 0);
+  assert.equal(await guest.getByText("fictional@example.com").count(), 0);
   await guest.goto(home + "#poet-mira");
   await guest.locator("#feed h1").filter({ hasText: "Mira Anand" }).waitFor();
   await guest.getByRole("button", { name: "Follow", exact: true }).click();
@@ -359,7 +414,7 @@ let browser,
   await guest.locator("#feed h1").filter({ hasText: "Profile unavailable" }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS isolated profile pages: author click, clean username URL/deep link/reload/history, own username claim/conflict, social post publishing/visibility, full poems and pagination, titles/search/order, public country and counts, follow/ignore/block, owner editing, anonymous login gate, missing profile and 320/390/1440px layouts. No AWS data changed.",
+    "PASS isolated profile pages: author click, clean username URL/deep link/reload/history, own username claim/change/conflict/old alias, dedicated private settings URL/reload/history/privacy save, social post publishing/visibility, full poems and pagination, titles/search/order, public country and counts, follow/ignore/block, owner editing, anonymous login gate, missing profile and 320/390/1440px layouts. No AWS data changed.",
   );
 })()
   .catch((error) => {

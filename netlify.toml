@@ -16,6 +16,11 @@
   force = true
 
 [[redirects]]
+  from = "/profiles/:id"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
   from = "/:username"
   to = "/index.html"
   status = 200

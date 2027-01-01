@@ -547,7 +547,9 @@ async function hiddenLine() {
     await settings(p);
     await p.getByRole("heading", { name: "Account suspended", exact: true }).waitFor();
     assert.ok(
-      (await p.locator("dialog").textContent()).includes("Deployed preview QA suspend review."),
+      (await p.locator(".settings-page").textContent()).includes(
+        "Deployed preview QA suspend review.",
+      ),
     );
     await review("ban");
     assert.equal(read(await call(p, "/account")).restriction.state, "banned");
@@ -717,6 +719,37 @@ async function hiddenLine() {
     await p.locator(".social-post-body").filter({ hasText: postBody }).waitFor();
     console.log(
       "PASS live unique username normalization/collision/retry, clean profile URL/reload and own profile, social post persistence/retry/moderation, no poem XP or post-comment Leaves, and poem-only leaderboard.",
+    );
+    const nextHandle = "qa_" + randomBytes(8).toString("hex");
+    claimedUsernames.push({ username: nextHandle, owner: signup.id });
+    await settings(p);
+    assert.equal(new URL(p.url()).pathname, "/settings");
+    assert.equal(await p.locator("dialog[open]").count(), 0);
+    await p.getByRole("button", { name: "Change username", exact: true }).click();
+    await p.locator("#choose-username input").fill(nextHandle);
+    await p.locator("#choose-username button[type=submit]").click();
+    await p.getByText("Username updated. Your old links still work.", { exact: true }).waitFor();
+    await p.reload();
+    await p.locator("#account-preferences").waitFor();
+    const alias = read(await api(p, cfg, "/usernames/" + handle));
+    assert.equal(alias.id, signup.id);
+    assert.equal(alias.username, nextHandle);
+    assert.equal((await call(admin, "/account/username", "PUT", { username: handle })).status, 409);
+    assert.equal(
+      read(await call(p, "/account/username", "PUT", { username: handle })).username,
+      handle,
+    );
+    assert.equal(
+      read(await call(p, "/account/username", "PUT", { username: nextHandle })).username,
+      nextHandle,
+    );
+    await p.goto(home + handle);
+    await p.waitForURL((url) => url.pathname === "/" + nextHandle);
+    await p.locator(".poet-heading h1").filter({ hasText: resolved.name }).waitFor();
+    await p.goto(home + "profiles/" + signup.id);
+    await p.waitForURL((url) => url.pathname === "/" + nextHandle);
+    console.log(
+      "PASS live settings page/reload, username change UI, permanent old-link ownership, return to own alias and canonical clean profile links.",
     );
     await classicEngagement({
       p,
