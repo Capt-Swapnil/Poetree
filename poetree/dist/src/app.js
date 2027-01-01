@@ -137,7 +137,9 @@ function nav() {
         (["Bookmarks", "My profile"].includes(title) ? "<hr>" : "") +
         button(
           "nav:" + title,
-          icon(name, 22) + title + (title === "Messages" ? badge(countUnread()) : ""),
+          icon(name, 22) +
+            title +
+            (title === "Messages" && !hasBackend ? badge(countUnread()) : ""),
           title === page || (title === "My profile" && page === "Profile" && profiles.isOwn())
             ? "active"
             : "",

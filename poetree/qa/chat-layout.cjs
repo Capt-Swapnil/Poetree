@@ -154,6 +154,8 @@ let browser,
   stage = "desktop unified directory";
   await page.goto(home);
   await page.locator("#top .account").waitFor();
+  // The AWS directory has no unread-count field. Demo badges must stay out of live navigation.
+  assert.equal(await page.locator('#left [data-a="nav:Messages"] .badge').count(), 0);
   await page.locator('#left [data-a="nav:Chat rooms"]').click();
   await drawer.locator(".conversation-row").first().waitFor();
   await choose("r.cafe");
@@ -229,7 +231,7 @@ let browser,
   assert.equal(reports[0].kind, "message");
   assert.deepEqual(errors, []);
   console.log(
-    "PASS isolated conversations UI: right sidebar, rooms/groups/personal messages, search/filters, per-thread drafts, image send/view, privacy restrictions, group invitations, reporting, Escape and 320/390/1440px layouts. No AWS messages or users created.",
+    "PASS isolated conversations UI: no demo unread badge, right sidebar, rooms/groups/personal messages, search/filters, per-thread drafts, image send/view, privacy restrictions, group invitations, reporting, Escape and 320/390/1440px layouts. No AWS messages or users created.",
   );
 })()
   .catch((error) => {
