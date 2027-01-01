@@ -138,9 +138,9 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
             if after < 0:
                 return reply(409, error="Like state changed. Refresh and try again.")
             actions = [change, update_count]
-            if before and current_poem.get("kind") != "classic":
+            if before and current_poem.get("kind") not in ("classic", "post"):
                 actions.append({"Delete": {"TableName": messages.name, "Key": typed(ranking_key(poem_id, before))}})
-            if after and current_poem.get("kind") != "classic":
+            if after and current_poem.get("kind") not in ("classic", "post"):
                 actions.append({"Put": {"TableName": messages.name, "Item": typed(ranking_record(current_poem, after))}})
             if transact(actions):
                 return reply(200, liked=liked, **latest_counts())
@@ -168,7 +168,7 @@ def engage_request(event, accounts, poems, engagement, reply, claims=None):
             if previous and not previous.get("hidden") and previous["body"] == body:
                 return reply(200, comment=public_comment(previous), earned=0, leaves=wallet(member), **latest_counts())
             return reply(409, error="This comment request was already used.")
-        earned = member != poem["authorId"] and entry(reward_key) is None
+        earned = poem.get("kind") != "post" and member != poem["authorId"] and entry(reward_key) is None
         actions = [
             absent_put(comment),
             absent_put({**entry_key(request_key), "commentEntry": comment["entry"]}),

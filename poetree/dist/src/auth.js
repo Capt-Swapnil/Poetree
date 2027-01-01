@@ -1,3 +1,4 @@
+import { profileReturnPath } from "./username-routes.js";
 let config;
 try {
   ({ default: config } = await import("./aws-config.js"));
@@ -34,7 +35,15 @@ export async function startAuth(mode) {
   const verifier = randomValue();
   const state = randomValue();
   const challenge = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  sessionStorage.setItem(flowKey, JSON.stringify({ verifier, state, created: Date.now() }));
+  sessionStorage.setItem(
+    flowKey,
+    JSON.stringify({
+      verifier,
+      state,
+      created: Date.now(),
+      returnTo: profileReturnPath(location.pathname, location.hash),
+    }),
+  );
   const target = new URL(mode === "signup" ? "/signup" : "/oauth2/authorize", config.loginOrigin);
   target.search = new URLSearchParams({
     client_id: config.clientId,
@@ -80,6 +89,14 @@ export async function finishAuth() {
   if (!idToken) throw new Error("Cognito did not return an account session.");
   sessionStorage.setItem(sessionKey, idToken);
   if (accessToken) sessionStorage.setItem(accessKey, accessToken);
+  if (saved.returnTo && typeof saved.returnTo === "string") {
+    const target = new URL(saved.returnTo, location.origin);
+    if (
+      target.origin === location.origin &&
+      profileReturnPath(target.pathname, target.hash) === saved.returnTo
+    )
+      history.replaceState(null, "", saved.returnTo);
+  }
   if (sessionStorage.getItem(reauthKey) === "flow") sessionStorage.setItem(reauthKey, "return");
 }
 

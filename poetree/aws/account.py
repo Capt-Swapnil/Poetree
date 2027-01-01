@@ -66,6 +66,8 @@ def handler(event, _context):
         return competition_request(event, None, response)
     if route == "GET /profiles/{id}":
         return public_profile_request(event, response)
+    if route == "GET /usernames/{username}":
+        return username_profile(event, response)
     claims = context.get("authorizer", {}).get("jwt", {}).get("claims", {})
     if claims.get("token_use") != "id" or str(claims.get("email_verified")).lower() != "true" or not claims.get("sub"):
         return response(403, error="Sign in with a confirmed email.")
@@ -121,6 +123,7 @@ def handler(event, _context):
         return response(
             200,
             id=claims["sub"],
+            username=profile.get("username"),
             name=profile.get("name", claims.get("nickname", "Poetree member")),
             country=profile.get("country"),
             countryVerifiedAt=profile.get("verifiedAt"),
@@ -140,6 +143,8 @@ def handler(event, _context):
 
     if route == "GET /account":
         return account()
+    if route == "PUT /account/username":
+        return claim_username(event, claims["sub"], response, account)
     try:
         raw = event.get("body") or "{}"
         if len(raw) > 152000:

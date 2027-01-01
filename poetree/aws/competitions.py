@@ -135,7 +135,7 @@ def competition_request(event, member, reply):
         if not isinstance(poem_id, str) or not POEM_ID.fullmatch(poem_id):
             return reply(400, error="Choose one of your published poems.")
         poem = poems.get_item(Key={"id": poem_id}, ConsistentRead=True).get("Item")
-        if not poem or poem.get("hidden") or poem["authorId"] != member:
+        if not poem or poem.get("hidden") or poem.get("kind") == "post" or poem["authorId"] != member:
             return reply(403, error="Submit a poem you published.")
         entry_key = {"thread": key["thread"], "entry": "E#" + member}
         existing = contests.get_item(Key=entry_key, ConsistentRead=True).get("Item")

@@ -21,6 +21,7 @@ def poem_fields(item, full=False):
     fields = ("id", "authorId", "authorName", "title", "language", "createdAt", "excerpt")
     result = {key: item[key] for key in fields}
     result["themes"] = item.get("themes", [])
+    result["kind"] = item.get("kind", "poem")
     if full:
         result["body"] = item["body"]
     result.update(engagement_counts(item))
@@ -52,7 +53,7 @@ def poem_request(event, accounts, poems, reply, claims=None):
         except (ValueError, TypeError, KeyError):
             return reply(400, error="Choose up to three poem themes.")
         previous = poems.get_item(Key={"id": poem_id}, ConsistentRead=True).get("Item")
-        if not previous or previous["authorId"] != claims["sub"] or previous.get("hidden"):
+        if not previous or previous["authorId"] != claims["sub"] or previous.get("hidden") or previous.get("kind") == "post":
             return reply(404, error="Poem unavailable.")
         updated = {**previous, "themes": themes}
         serializer = TypeSerializer()
@@ -90,11 +91,11 @@ def poem_request(event, accounts, poems, reply, claims=None):
             return reply(200, poems=[], cursor=next_cursor)
         snapshot = database.batch_get_item(RequestItems={poems.name: {
             "Keys": [{"id": item["id"]} for item in items],
-            "ProjectionExpression": "id, body, likeCount, commentCount, #hidden",
-            "ExpressionAttributeNames": {"#hidden": "hidden"},
+            "ProjectionExpression": "id, body, likeCount, commentCount, #hidden, #kind",
+            "ExpressionAttributeNames": {"#hidden": "hidden", "#kind": "kind"},
             "ConsistentRead": True,
         }})
-        counts = {item["id"]: {**engagement_counts(item), "body": item["body"]} for item in snapshot["Responses"][poems.name] if not item.get("hidden")}
+        counts = {item["id"]: {**engagement_counts(item), "body": item["body"], "kind": item.get("kind", "poem")} for item in snapshot["Responses"][poems.name] if not item.get("hidden")}
         return reply(200, poems=[
             {**poem_fields(item), **counts.get(item["id"], {})}
             for item in items if item["id"] in counts
@@ -143,6 +144,8 @@ def poem_request(event, accounts, poems, reply, claims=None):
         title = payload["title"].strip()
         body = payload["body"].replace("\r\n", "\n").replace("\r", "\n")
         language = payload["language"].strip()
+        kind = payload.get("kind", "poem")
+        if kind not in ("poem", "post"): raise ValueError()
         themes = valid_themes(payload.get("themes", []))
         if not POEM_ID.fullmatch(poem_id) or not 1 <= len(title) <= 100 or not body.strip() or len(body) > 15000:
             raise ValueError()
@@ -158,20 +161,20 @@ def poem_request(event, accounts, poems, reply, claims=None):
     item = {
         "id": poem_id, "feed": "public", "chronology": now + "#" + poem_id, "createdAt": now,
         "authorId": claims["sub"], "authorName": profile.get("name") or "Poetree member",
-        "title": title, "body": body, "language": language, "excerpt": excerpt, "themes": themes,
+        "title": title, "body": body, "language": language, "excerpt": excerpt, "themes": themes, "kind": kind,
     }
     serializer = TypeSerializer()
     typed = lambda fields: {k:serializer.serialize(v) for k,v in fields.items()}
     try:
         transaction_client.transact_write_items(TransactItems=[
             {"Put":{"TableName":messages.name,"Item":typed({"thread":"POEMIDS","entry":poem_id,"reserved":True}),"ConditionExpression":"attribute_not_exists(#e)","ExpressionAttributeNames":{"#e":"entry"}}},
-            {"Put":{"TableName":messages.name,"Item":typed(search_document("poems",item))}},
+            *([{"Put":{"TableName":messages.name,"Item":typed(search_document("poems",item))}}] if kind == "poem" else []),
             {"Put":{"TableName":poems.name,"Item":typed(item),"ConditionExpression":"attribute_not_exists(id)"}},
             {"Put":{"TableName":engagement.name,"Item":typed({"poemId":poem_id,"entry":"PUBLISH#"+claims["sub"]}),
                     "ConditionExpression":"attribute_not_exists(#e)","ExpressionAttributeNames":{"#e":"entry"}}},
-            {"Update":policy_guard({"TableName":accounts.name,"Key":typed({"id":claims["sub"]}),
+            *([{"Update":policy_guard({"TableName":accounts.name,"Key":typed({"id":claims["sub"]}),
                        "UpdateExpression":"ADD xp :xp","ConditionExpression":"attribute_exists(verifiedAt)",
-                       "ExpressionAttributeValues":typed({":xp":15})})},
+                       "ExpressionAttributeValues":typed({":xp":15})})}] if kind == "poem" else [active_condition(claims["sub"], require_policy=True)]),
         ])
     except ClientError as error:
         if error.response["Error"]["Code"] != "TransactionCanceledException":
@@ -179,7 +182,7 @@ def poem_request(event, accounts, poems, reply, claims=None):
         existing = poems.get_item(Key={"id": poem_id}, ConsistentRead=True).get("Item") or {}
         if existing.get("hidden"):
             return reply(409, error="This publication is unavailable.")
-        if not all(existing.get(key) == item[key] for key in ("authorId", "title", "body", "language")) or existing.get("themes", []) != themes:
+        if existing.get("kind", "poem") != kind or not all(existing.get(key) == item[key] for key in ("authorId", "title", "body", "language")) or existing.get("themes", []) != themes:
             return reply(409, error="Couldn’t reuse this publication request. Review the poem and try again.")
         return reply(200, poem=poem_fields(existing, full=True))
     return reply(201, poem=poem_fields(item, full=True))

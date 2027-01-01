@@ -1,3 +1,4 @@
+import { validUsername } from "./username-routes.js";
 export function profileIdFromHash(hash) {
   const match = /^#poet-([A-Za-z0-9_-]{1,128})$/.exec(hash);
   return match?.[1] || null;
@@ -29,6 +30,7 @@ export function createProfilePage({
     queryDraft = "",
     sort = "newest",
     sortDraft = "newest";
+  let pendingKey = "";
   const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
   function country(code) {
     try {
@@ -40,19 +42,33 @@ export function createProfilePage({
   function profile() {
     return data;
   }
-  async function open(nextId, push = true) {
-    if (!/^[A-Za-z0-9_-]{1,128}$/.test(nextId)) return;
-    const changed = nextId !== id;
-    if (changed) {
+  function open(nextId, push = true, force = false) {
+    return load(nextId, false, push, force);
+  }
+  function openUsername(username) {
+    return load(username.toLowerCase(), true, false, false);
+  }
+  async function load(target, byUsername, push, force) {
+    if (
+      typeof target !== "string" ||
+      !(byUsername ? validUsername(target) : /^[A-Za-z0-9_-]{1,128}$/.test(target))
+    )
+      return;
+    const key = (byUsername ? "username:" : "id:") + target;
+    const same = byUsername ? data?.username === target : id === target;
+    if (!push && !force && active() && (pendingKey === key || (same && data))) return;
+    if (!same) {
       tab = "poems";
       query = queryDraft = "";
       sort = sortDraft = "newest";
     }
-    id = nextId;
-    if (push && location.hash !== "#poet-" + id) history.pushState(null, "", "#poet-" + id);
+    if (push && !(active() && same))
+      history.pushState(null, "", byUsername ? "/" + target : "/#poet-" + target);
+    id = byUsername ? "" : target;
     panel.close();
     activate();
     const ticket = ++generation;
+    pendingKey = key;
     loading = true;
     moreLoading = false;
     error = "";
@@ -61,11 +77,13 @@ export function createProfilePage({
     redraw();
     window.scrollTo(0, 0);
     try {
-      const result = await request("/profiles/" + encodeURIComponent(nextId));
+      const result = await request(
+        (byUsername ? "/usernames/" : "/profiles/") + encodeURIComponent(target),
+      );
       let relationship = null;
-      if (account() && account().id !== nextId) {
+      if (account() && account().id !== result.id) {
         try {
-          relationship = await request("/relationships/" + nextId, { authenticated: true });
+          relationship = await request("/relationships/" + result.id, { authenticated: true });
         } catch {
           if (ticket === generation)
             error =
@@ -73,12 +91,18 @@ export function createProfilePage({
         }
       }
       if (ticket !== generation) return;
+      id = result.id;
       data = result;
+      if (tab === "poems" && !(result.poems || []).length && (result.posts || []).length)
+        tab = "posts";
       relation = relationship;
+      if (active() && validUsername(result.username))
+        history.replaceState(null, "", "/" + result.username);
     } catch (failure) {
       if (ticket === generation) error = failure.message;
     } finally {
       if (ticket === generation) {
+        pendingKey = "";
         loading = false;
         if (active()) redraw();
       }
@@ -88,8 +112,10 @@ export function createProfilePage({
     const blocked = relation?.blocked || relation?.blockedByOther;
     if (own)
       return (
-        button("edit", icon("Feather", 17) + "Edit profile", "outline") +
-        button("wallet", "Profile styles", "outline")
+        (data?.username ? "" : button("chooseUsername", "Choose username", "primary")) +
+        (button("edit", icon("Feather", 17) + "Edit profile", "outline") +
+          button("wallet", "Profile styles", "outline") +
+          button("writePost", "Write a post", "primary"))
       );
     return (
       (!blocked
@@ -110,14 +136,15 @@ export function createProfilePage({
     );
   }
   function publications(poet) {
-    if (poet.poems === null)
+    const publications = tab === "posts" ? poet.posts : poet.poems;
+    if (publications === null)
       return (
         '<div class="poet-empty"><h3>Publications are temporarily unavailable</h3>' +
         button("reloadPoet", "Try again", "outline") +
         "</div>"
       );
     const term = query.toLocaleLowerCase();
-    let rows = (poet.poems || []).filter(
+    let rows = (publications || []).filter(
       (poem) =>
         !term ||
         (poem.title + " " + poem.language + " " + (poem.body || ""))
@@ -127,7 +154,7 @@ export function createProfilePage({
     if (sort === "title") rows = [...rows].sort((a, b) => a.title.localeCompare(b.title));
     if (sort === "likes") rows = [...rows].sort((a, b) => b.likeCount - a.likeCount);
     return (
-      '<form id="profile-poem-search" class="poet-search"><label>Search loaded poems<input type="search" name="query" placeholder="Find a title or a line…" value="' +
+      '<form id="profile-poem-search" class="poet-search"><label>Search loaded writing<input type="search" name="query" placeholder="Find a title or a line…" value="' +
       safe(queryDraft) +
       '"></label><label>Order<select name="sort">' +
       [
@@ -149,8 +176,8 @@ export function createProfilePage({
       '</select></label><button class="outline" type="submit">Search</button></form>' +
       (poet.cursor
         ? '<p class="poet-loaded-note">' +
-          (poet.poems || []).length +
-          " poems loaded. Load more to include older work in this search.</p>"
+          (publications || []).length +
+          " entries loaded. Load more to include older work in this search.</p>"
         : "") +
       '<div class="poet-publications">' +
       (rows
@@ -162,8 +189,12 @@ export function createProfilePage({
             safe(poem.language) +
             (poem.createdAt ? " · " + safe(date.format(new Date(poem.createdAt))) : "") +
             "</span></header>" +
-            (tab === "poems" && poem.body
-              ? '<p class="poem-verse" dir="auto">' + safe(poem.body) + "</p>"
+            ((tab === "poems" || tab === "posts") && poem.body
+              ? '<p class="' +
+                (poem.kind === "post" ? "social-post-body" : "poem-verse") +
+                '" dir="auto">' +
+                safe(poem.body) +
+                "</p>"
               : "") +
             "<footer>" +
             likeButton(poem) +
@@ -176,11 +207,11 @@ export function createProfilePage({
         )
         .join("") ||
         '<div class="card poet-empty"><h3>' +
-          ((poet.poems || []).length ? "No matching poems" : "A page waiting for its first poem") +
+          ((publications || []).length ? "No matching poems" : "No writing here yet") +
           "</h3><p>" +
-          ((poet.poems || []).length
+          ((publications || []).length
             ? "Try a different title or line."
-            : "Published poems will appear here.") +
+            : "Public writing will appear here.") +
           "</p></div>") +
       "</div>"
     );
@@ -220,6 +251,7 @@ export function createProfilePage({
       '</span><div class="poet-heading"><p class="eyebrow">A voice in Poetree</p><h1 dir="auto">' +
       safe(poet.name) +
       "</h1>" +
+      (poet.username ? '<p class="poet-username">@' + safe(poet.username) + "</p>" : "") +
       (poet.bio
         ? '<p class="poet-bio" dir="auto">' + safe(poet.bio) + "</p>"
         : '<p class="poet-bio poet-bio-empty">Rooted in words, connected by stories.</p>') +
@@ -234,6 +266,7 @@ export function createProfilePage({
       [
         ["poems", own ? "My poems" : "Poems"],
         ["titles", "Titles"],
+        ["posts", "Posts"],
         ["about", "About"],
       ]
         .map(
@@ -262,7 +295,7 @@ export function createProfilePage({
         ? '<button type="button" class="outline poet-more-poems" data-a="morePoetPoems"' +
           (moreLoading ? " disabled" : "") +
           ">" +
-          (moreLoading ? "Loading poems…" : "Load more poems") +
+          (moreLoading ? "Loading poems…" : "Load more writing") +
           "</button>"
         : "") +
       "</section>" +
@@ -290,6 +323,11 @@ export function createProfilePage({
       if (ticket !== generation) return;
       data = {
         ...next,
+        posts: [
+          ...new Map(
+            [...(data.posts || []), ...(next.posts || [])].map((post) => [post.id, post]),
+          ).values(),
+        ],
         poems: [
           ...new Map(
             [...(data.poems || []), ...(next.poems || [])].map((poem) => [poem.id, poem]),
@@ -317,7 +355,7 @@ export function createProfilePage({
     redraw();
   }
   async function share() {
-    const url = location.origin + location.pathname + "#poet-" + id;
+    const url = location.origin + (data?.username ? "/" + data.username : "/#poet-" + id);
     try {
       await navigator.clipboard.writeText(url);
       toast("Profile link copied");
@@ -327,24 +365,33 @@ export function createProfilePage({
   }
   return {
     open,
+    openUsername,
     html,
     capture,
     search,
     refreshOwn: () => {
-      if (active() && id === account()?.id) return open(id, false);
+      if (active() && id === account()?.id) return open(id, false, true);
     },
     title: () => profile()?.name || "Poet profile",
     isOwn: () => Boolean(id && account()?.id === id),
+    removePublication: (itemId) => {
+      if (data) {
+        data.poems = (data.poems || []).filter((row) => row.id !== itemId);
+        data.posts = (data.posts || []).filter((row) => row.id !== itemId);
+      }
+    },
     changeCounts: (poemId, updates) => {
-      const poem = data?.poems?.find((row) => row.id === poemId);
+      const poem = [...(data?.poems || []), ...(data?.posts || [])].find(
+        (row) => row.id === poemId,
+      );
       if (poem) Object.assign(poem, updates);
     },
     actions: {
-      reloadPoet: () => open(id, false),
+      reloadPoet: () => open(id, false, true),
       morePoetPoems: more,
       sharePoet: share,
       poetTab: (value) => {
-        if (["poems", "titles", "about"].includes(value)) {
+        if (["poems", "titles", "posts", "about"].includes(value)) {
           tab = value;
           redraw();
         }

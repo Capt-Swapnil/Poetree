@@ -101,7 +101,8 @@ def notification_stream(event, _context):
             if poem and poem.get("kind") != "classic":
                 actor=entry[2:] if entry.startswith("L#") else new["authorId"]
                 kind="like" if entry.startswith("L#") else "comment"
-                deliver(poem["authorId"],actor,kind,"liked your poem" if kind=="like" else "commented on your poem",
+                label = "post" if poem.get("kind") == "post" else "poem"
+                deliver(poem["authorId"],actor,kind,"liked your " + label if kind=="like" else "commented on your " + label,
                         ("readPoem:" if kind=="like" else "readComments:")+poem["id"],event_id,stamp)
         elif new.get("memberId","").startswith("PAIR#"):
             members=[new["memberId"][5:],entry]

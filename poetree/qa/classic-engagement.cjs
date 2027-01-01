@@ -42,6 +42,12 @@ async function classicEngagement({
   const payload = (await sent).postDataJSON();
   await article.locator(".public-comment p").filter({ hasText: body }).waitFor();
   await article.locator("textarea:not([disabled])").waitFor();
+  // A background comments refresh can display the new comment before the
+  // submit handler finishes its account refresh and final paint.
+  await p.waitForFunction(
+    (id) => document.querySelector('[data-classic="' + id + '"] textarea')?.value === "",
+    poem.id,
+  );
   assert.equal(await article.locator("textarea").inputValue(), "");
   const account = read(await call(p, "/account"));
   assert.equal(account.leaves, before.leaves + 5);

@@ -183,7 +183,7 @@ const resources = {
     Timeout: 60,
     Environment: { Variables: { USER_POOL_ID: ref("Users"), ACCOUNT_TABLE: ref("Accounts"), POEM_TABLE: ref("Poems"), ENGAGEMENT_TABLE: ref("Engagement"), LEAVES_LEDGER: ref("LeavesLedger"), CHAT_TABLE: ref("Messages"), CHAT_BUCKET: ref("ChatImages"), NOTIFICATIONS_TABLE:ref("Notifications"), ORIGIN_KEY: ref("OriginKey") } },
     Code: { ZipFile: "import zlib, base64\nexec(compile(zlib.decompress(base64.b64decode('" +
-      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "moderation.py", "search.py", "settings.py", "deletion.py", "images.py", "safety.py", "policies.py", "profiles.py", "account.py"].map(path =>
+      deflateSync(Buffer.from(["poems.py", "engagement.py", "wallet.py", "social.py", "groups.py", "chat.py", "competitions.py", "progression.py", "notifications.py", "premium.py", "moderation.py", "search.py", "settings.py", "deletion.py", "images.py", "safety.py", "policies.py", "profiles.py", "usernames.py", "account.py"].map(path =>
         readFileSync(new URL(path, import.meta.url), "utf8").replace("json.loads('__POLICY_CATALOG_JSON__')", "json.loads(" + JSON.stringify(JSON.stringify(policyCatalog)) + ")")).join("\n"))).toString("base64") +
       "')), 'poetree.py', 'exec'))\n" },
   }),
@@ -221,6 +221,10 @@ const resources = {
   InvokeProfiles: resource("AWS::Lambda::Permission", {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
     SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/GET/profiles/*"),
+  }),
+  InvokeUsernames: resource("AWS::Lambda::Permission", {
+    FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
+    SourceArn: sub("arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/GET/usernames/*"),
   }),
   InvokeRelationships: resource("AWS::Lambda::Permission", {
     FunctionName: ref("Function"), Action: "lambda:InvokeFunction", Principal: "apigateway.amazonaws.com",
@@ -305,7 +309,7 @@ const resources = {
   }),
 };
 for (const [name, path] of Object.entries({
-  ReadAccount: "GET /account", VerifyCountry: "POST /account/country", SaveProfile: "PUT /account/profile",
+  ClaimUsername: "PUT /account/username", ReadAccount: "GET /account", VerifyCountry: "POST /account/country", SaveProfile: "PUT /account/profile",
   ReadPolicyAcceptance: "GET /account/policies", AcceptPolicies: "POST /account/policies",
   ReadSettings: "GET /account/settings", SaveSettings: "PUT /account/settings", RevokeSessions: "POST /account/security/revoke",
   ReviewAccount: "GET /admin/accounts/{id}", RestrictAccount: "POST /admin/accounts/{id}",
@@ -334,7 +338,7 @@ for (const [name, path] of Object.entries({
   });
 }
 for (const [name, path] of Object.entries({
-  LatestPoems: "GET /poems", ReadPoem: "GET /poems/{id}", PublicProfile: "GET /profiles/{id}",
+  LatestPoems: "GET /poems", ReadPoem: "GET /poems/{id}", PublicProfile: "GET /profiles/{id}", UsernameProfile: "GET /usernames/{username}",
   PublicComments: "GET /poems/{id}/comments",
   ListCompetitions: "GET /competitions", ReadCompetition: "GET /competitions/{id}",
   CompetitionEntries: "GET /competitions/{id}/entries",

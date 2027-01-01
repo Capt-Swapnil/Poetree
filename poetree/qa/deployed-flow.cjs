@@ -195,6 +195,7 @@ async function hiddenLine() {
   const ids = [],
     reports = [];
   const sentMessages = [];
+  const claimedUsernames = [];
   let signup,
     signupCreated = false;
   const resource = (id) =>
@@ -283,6 +284,7 @@ async function hiddenLine() {
       await documentPage.close();
       for (const [path, method] of [
         ["/poems", "POST"],
+        ["/account/username", "PUT"],
         ["/chat", "GET"],
         ["/chat/r.cafe", "POST"],
         ["/chat/r.cafe/images", "POST"],
@@ -627,6 +629,95 @@ async function hiddenLine() {
     console.log(
       "PASS deployed public profile page, full canonical poem body, country and hidden/restored publication visibility.",
     );
+    const handle = "qa_" + randomBytes(8).toString("hex");
+    claimedUsernames.push({ username: handle, owner: signup.id });
+    assert.equal(
+      read(await call(p, "/account/username", "PUT", { username: handle.toUpperCase() })).username,
+      handle,
+    );
+    assert.equal(
+      read(await call(p, "/account/username", "PUT", { username: handle })).username,
+      handle,
+    );
+    assert.equal(
+      (await call(admin, "/account/username", "PUT", { username: handle.toUpperCase() })).status,
+      409,
+    );
+    assert.equal(
+      (await call(admin, "/account/username", "PUT", { username: "assets" })).status,
+      400,
+    );
+    const resolved = read(await api(p, cfg, "/usernames/" + handle.toUpperCase()));
+    assert.equal(resolved.id, signup.id);
+    const postId = require("node:crypto").randomUUID();
+    ids.push(postId);
+    const postBody = "Disposable social post QA " + randomBytes(8).toString("hex");
+    const beforePost = read(await call(p, "/account"));
+    const postPayload = {
+      id: postId,
+      kind: "post",
+      title: "A public social update",
+      body: postBody,
+      language: "English",
+      themes: [],
+    };
+    read(await call(p, "/poems", "POST", postPayload));
+    read(await call(p, "/poems", "POST", postPayload));
+    assert.equal(read(await call(p, "/account")).xp, beforePost.xp);
+    const byHandle = read(await api(p, cfg, "/usernames/" + handle));
+    assert.equal(byHandle.posts.filter((row) => row.id === postId).length, 1);
+    assert.ok(!byHandle.poems.some((row) => row.id === postId));
+    read(await call(admin, "/poems/" + postId + "/like", "PUT", { liked: true }));
+    assert.ok(!read(await api(p, cfg, "/leaderboard")).poems.some((row) => row.id === postId));
+    const adminWallet = read(await call(admin, "/account"));
+    const postComment = read(
+      await call(admin, "/poems/" + postId + "/comments", "POST", {
+        id: require("node:crypto").randomUUID(),
+        body: "Social post comment QA " + randomBytes(8).toString("hex"),
+      }),
+    );
+    assert.equal(postComment.earned, 0);
+    assert.equal(read(await call(admin, "/account")).leaves, adminWallet.leaves);
+    const postReport = require("node:crypto").randomUUID();
+    reports.push(postReport);
+    read(
+      await call(admin, "/reports", "POST", {
+        id: postReport,
+        kind: "poem",
+        target: { id: postId },
+        reason: "other",
+        details: "Disposable social post moderation QA.",
+      }),
+    );
+    for (const [action, revision] of [
+      ["hide", 1],
+      ["restore", 2],
+    ]) {
+      read(
+        await call(admin, "/admin/reports/" + postReport, "POST", {
+          id: require("node:crypto").randomUUID(),
+          action,
+          revision,
+          note: "Social post QA " + action,
+        }),
+      );
+      const visible = read(await api(p, cfg, "/usernames/" + handle));
+      assert.equal(
+        visible.posts.some((row) => row.id === postId),
+        action === "restore",
+      );
+    }
+    await p.goto(home + handle);
+    await p.locator(".poet-heading h1").filter({ hasText: resolved.name }).waitFor();
+    await p.locator('[data-a="poetTab:posts"]').click();
+    await p.locator(".social-post-body").filter({ hasText: postBody }).waitFor();
+    await p.reload();
+    await p.locator(".poet-heading h1").filter({ hasText: resolved.name }).waitFor();
+    await p.locator('[data-a="poetTab:posts"]').click();
+    await p.locator(".social-post-body").filter({ hasText: postBody }).waitFor();
+    console.log(
+      "PASS live unique username normalization/collision/retry, clean profile URL/reload and own profile, social post persistence/retry/moderation, no poem XP or post-comment Leaves, and poem-only leaderboard.",
+    );
     await classicEngagement({
       p,
       admin,
@@ -712,6 +803,15 @@ async function hiddenLine() {
       poemTable,
       users,
     });
+    for (const claim of claimedUsernames) {
+      const key = { thread: { S: "USERNAMES" }, entry: { S: claim.username } };
+      const row = aws("dynamodb", "get-item", {
+        TableName: chat,
+        Key: key,
+        ConsistentRead: true,
+      }).Item;
+      if (row?.owner?.S === claim.owner) drop(chat, key);
+    }
     for (const id of reports) {
       const rows = query(chat, "thread", "REPORT#" + id),
         meta = rows.find((row) => row.entry.S === "META");

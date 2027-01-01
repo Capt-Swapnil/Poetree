@@ -1,26 +1,26 @@
 {
-  "bundleVersion": "beta-2026-12-31-v2",
-  "contentHash": "8a28795aa17c411ebafcb841e054d2105c088966ed5de7fc3f8269aacc4987b3",
+  "bundleVersion": "beta-2027-01-01-v3",
+  "contentHash": "eb4b80a29fcd19da94960a91a6a467ef61f77e80e161024e3a5ee0009b81f02c",
   "language": "en",
   "isDraft": true,
   "documents": [
     {
       "id": "terms",
       "title": "Terms and responsibility",
-      "version": "beta-2026-12-31-v2",
-      "path": "/policies/beta-2026-12-31-v2.html#terms"
+      "version": "beta-2027-01-01-v3",
+      "path": "/policies/beta-2027-01-01-v3.html#terms"
     },
     {
       "id": "community",
       "title": "Community rules",
-      "version": "beta-2026-12-31-v2",
-      "path": "/policies/beta-2026-12-31-v2.html#community"
+      "version": "beta-2027-01-01-v3",
+      "path": "/policies/beta-2027-01-01-v3.html#community"
     },
     {
       "id": "privacy",
       "title": "Privacy notice",
-      "version": "beta-2026-12-31-v2",
-      "path": "/policies/beta-2026-12-31-v2.html#privacy"
+      "version": "beta-2027-01-01-v3",
+      "path": "/policies/beta-2027-01-01-v3.html#privacy"
     }
   ],
   "statements": {

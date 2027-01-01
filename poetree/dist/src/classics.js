@@ -325,6 +325,11 @@ export function createClassics({
       });
       drafts.delete(poem.id + ":" + owner);
       form.elements.body.value = "";
+      // A concurrent comments refresh may have replaced the submitted form.
+      // Clear the connected copy before a wallet refresh captures drafts.
+      for (const current of document.querySelectorAll("form[data-classic-comment]"))
+        if (current.dataset.classicComment === poem.id && current.dataset.viewer === owner)
+          current.elements.body.value = "";
       pending.delete(key);
       if (owner === viewer()) {
         try {

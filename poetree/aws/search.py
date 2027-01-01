@@ -33,7 +33,7 @@ def valid_themes(value):
 
 def search_document(kind, item):
     if kind == "poems":
-        if item.get("hidden"):
+        if item.get("hidden") or item.get("kind") == "post":
             return None
         return {"thread": "SEARCH#POEMS", "entry": item["chronology"], "id": item["id"],
                 "searchText": search_normalize(" ".join(item.get(key, "") for key in ("title", "body", "authorName"))),
@@ -41,7 +41,7 @@ def search_document(kind, item):
     if not item.get("verifiedAt"):
         return None
     return {"thread": "SEARCH#POETS", "entry": item["id"], "id": item["id"],
-            "searchText": search_normalize((item.get("name") or "Poetree member") + " " + item.get("bio", ""))}
+            "searchText": search_normalize((item.get("name") or "Poetree member") + " " + item.get("bio", "") + " " + item.get("username", ""))}
 
 
 def search_request(event, reply):
@@ -98,7 +98,7 @@ def search_request(event, reply):
         store = poems if kind == "poems" else table
         if rows:
             fields = ("id", "chronology", "authorId", "authorName", "title", "body", "language", "themes", "createdAt", "excerpt", "hidden", "likeCount", "commentCount") if kind == "poems" else (
-                "id", "name", "bio", "country", "verifiedAt", "followerCount", "followingCount", "xp")
+                "id", "name", "bio", "username", "country", "verifiedAt", "followerCount", "followingCount", "xp")
             batch = database.batch_get_item(RequestItems={store.name: {"Keys": [{"id": row["id"]} for row in rows], "ConsistentRead": True,
                 "ProjectionExpression": ", ".join("#f" + str(i) for i in range(len(fields))),
                 "ExpressionAttributeNames": {"#f" + str(i): field for i, field in enumerate(fields)}}})

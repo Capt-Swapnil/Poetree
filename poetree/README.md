@@ -2,7 +2,11 @@
 
 Rooted in words, connected by stories.
 
-Real poet links open dedicated, shareable profile pages at `#poet-<account-id>`, rather than a popup. Pages include a large photo/banner and bio, public country/follower counts, XP level, full poems by default, a compact Titles view, search/order controls and pagination. Follow, Message, Gift Leaves, group invitations, Ignore/Block and owner editing use existing AWS controls. The Home poet-discovery card uses actual published authors instead of community-demo people.
+Choose a unique public username from **My profile → Choose username** (also available in Edit profile). Names use 3–24 lowercase letters, numbers or underscores, starting/ending with a letter or number. They are case-insensitive, currently permanent and remain reserved after account deletion to prevent impersonation. Profile links become `https://poetreecaptain.netlify.app/username`; pen names remain separately editable and login still uses email. Old ID-based links continue to work.
+
+Text social posts now publish to AWS and appear in the Home reading room and the profile's Posts tab, including your own page. Use **Write a post** on your profile or Home. Poems remain separate in poem search, competitions and the most-liked-poems ranking. Social posts/comments do not award poem XP or first-poem-comment Leaves. Existing policy acceptance, spam controls, likes, public comments, reporting, moderation and deletion apply. Older browser-local Community demo content is not automatically published.
+
+Real poet links open dedicated, shareable profile pages. Legacy `#poet-<account-id>` links remain supported. Pages include a large photo/banner and bio, public country/follower counts, XP level, full poems by default, a compact Titles view, search/order controls and pagination. Follow, Message, Gift Leaves, group invitations, Ignore/Block and owner editing use existing AWS controls. The Home poet-discovery card uses actual published authors instead of community-demo people.
 
 Chat rooms and Messages open one right-docked Conversations workspace. The conversation list is on the right on desktop, beside the selected chat; phones switch between list and chat with a back button. Public rooms, joined groups and personal messages share the list, with search/type filters, invitations and per-thread drafts. Existing AWS chat, image, privacy, Premium-room and moderation APIs are reused. No read receipts or online-presence claims are added.
 

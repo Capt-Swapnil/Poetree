@@ -21,13 +21,14 @@ export function createPoetry({
   setLeaves,
   viewProfile,
   onPoemCounts = () => {},
+  onPublicationDeleted = () => {},
 }) {
   let poems = [];
   let cursor = null;
   let loading = false;
   let loaded = false;
   let failure = "";
-  let draft = { id: "", title: "", language: "English", body: "", themes: [] };
+  let draft = { id: "", title: "", language: "English", body: "", themes: [], kind: "poem" };
   let review = false;
   let promptText = "";
   let publishing = false;
@@ -165,9 +166,9 @@ export function createPoetry({
 
   function card(poem) {
     return `<article class="card poem-card">
-      <header class="poem-byline">${author(poem)}<small>${safe(poem.language)} · ${date.format(new Date(poem.createdAt))}</small></header>
+      <header class="poem-byline">${author(poem)}<small>${poem.kind === "post" ? "Post · " : ""}${safe(poem.language)} · ${date.format(new Date(poem.createdAt))}</small></header>
       <h2 dir="auto">${button("readPoem:" + poem.id, safe(poem.title))}</h2>
-      <p class="poem-excerpt" dir="auto">${safe(poem.body ?? poem.excerpt)}</p>
+      <p class="${poem.kind === "post" ? "social-post-body" : "poem-excerpt"}" dir="auto">${safe(poem.body ?? poem.excerpt)}</p>
       <div class="poem-themes">${(poem.themes || []).map((tag) => "<span>" + safe(poemThemes[tag] || tag) + "</span>").join("")}</div>
       <div class="poem-actions">
         ${likeButton(poem)}
@@ -242,12 +243,13 @@ export function createPoetry({
       return `<div class="card box"><p role="alert">${safe(failure)}</p>${button("refreshPoems", "Try again", "outline")}</div>`;
     if (!loaded) return '<p class="empty" role="status">Loading poems…</p>';
     if (!poems.length)
-      return `<section class="card box poetry-empty"><h2>No member poems published yet</h2><p>Share the first original poem with the reading room.</p>${button("write:Poem", "Write a poem", "outline")}</section>`;
+      return `<section class="card box poetry-empty"><h2>No writing published yet</h2><p>Share a poem or a post with the reading room.</p>${button("write:Poem", "Write a poem", "outline")}</section>`;
     return (
       poems
         .filter(
           (poem) =>
             !hiddenAuthor(poem.authorId) &&
+            (!explore || poem.kind !== "post") &&
             (explore || !followingOnly || account()?.followingUsers?.includes(poem.authorId)),
         )
         .map(card)
@@ -285,17 +287,17 @@ export function createPoetry({
       `<article class="full-poem">
         <div class="poem-rule"></div>
         <h1 dir="auto">${safe(poem.title)}</h1>${name}
-        <p class="poem-verse" dir="auto">${safe(poem.body)}</p>
+        <p class="${poem.kind === "post" ? "social-post-body" : "poem-verse"}" dir="auto">${safe(poem.body)}</p>
         <div class="poem-themes">${(poem.themes || []).map((tag) => "<span>" + safe(poemThemes[tag] || tag) + "</span>").join("")}</div>
         <div class="poem-actions">
           ${likeButton(poem)}
           ${button("poemText", "Larger text", "outline")}
           ${bookmarkControl(poem)}
           ${button("sharePoem:" + poem.id, icon("Share2", 17) + "Share", "outline")}
-          ${button("reportContent:" + encodeURIComponent(JSON.stringify({ kind: "poem", target: { id: poem.id } })), "Report poem", "link")}
+          ${button("reportContent:" + encodeURIComponent(JSON.stringify({ kind: "poem", target: { id: poem.id } })), poem.kind === "post" ? "Report post" : "Report poem", "link")}
           ${account()?.id !== poem.authorId ? button("walletGift:" + poem.authorId, icon("Gift", 17) + "Gift Leaves", "outline") : ""}
-          ${account()?.id === poem.authorId ? button("confirmPoemDelete:" + poem.id, "Delete poem", "link") : ""}
-          ${account()?.id === poem.authorId ? button("editPoemThemes:" + poem.id, "Edit themes", "link") : ""}
+          ${account()?.id === poem.authorId ? button("confirmPoemDelete:" + poem.id, poem.kind === "post" ? "Delete post" : "Delete poem", "link") : ""}
+          ${account()?.id === poem.authorId && poem.kind !== "post" ? button("editPoemThemes:" + poem.id, "Edit themes", "link") : ""}
         </div>
         <section class="public-comments" aria-labelledby="poem-comments-heading">
           <h2 id="poem-comments-heading">Public comments (${poem.commentCount ?? 0})</h2>
@@ -303,7 +305,7 @@ export function createPoetry({
             account()?.country
               ? `<form id="poem-comment" class="form" data-id="${poem.id}">
               <label>Your comment<textarea name="body" rows="2" maxlength="800" dir="auto" required></textarea></label>
-              ${account().id === poem.authorId ? "" : "<small>Earn 5 Leaves for your first comment on another poet’s poem.</small>"}
+              ${account().id === poem.authorId || poem.kind === "post" ? "" : "<small>Earn 5 Leaves for your first comment on another poet’s poem.</small>"}
               <p class="comment-error" role="alert" hidden></p>
               <button class="primary" type="submit">Post comment</button>
             </form>`
@@ -485,10 +487,23 @@ export function createPoetry({
       .join("");
   }
 
-  function write(prompt = "") {
+  const writingDrafts = new Map();
+  function write(prompt = "", kind = "poem") {
     if (!account()) return accountMenu();
     if (!account().country) return verifyCountry();
     if (!policyGate()) return;
+    capture();
+    writingDrafts.set(draft.kind || "poem", draft);
+    if ((draft.kind || "poem") !== kind)
+      draft = writingDrafts.get(kind) || {
+        id: "",
+        title: "",
+        language: "English",
+        body: "",
+        themes: [],
+        kind,
+      };
+    draft.kind = kind;
     promptText = prompt;
     review = false;
     drawStudio();
@@ -496,7 +511,7 @@ export function createPoetry({
 
   function drawStudio(error = "") {
     show(
-      "Writing studio",
+      draft.kind === "post" ? "New post" : "Writing studio",
       `<form id="poem-studio" class="form">
         ${promptText ? "<blockquote>" + safe(promptText) + "</blockquote>" : ""}
         <div class="poem-actions">
@@ -509,15 +524,15 @@ export function createPoetry({
             ? `<article class="studio-preview"><div class="poem-rule"></div>
           <h2 dir="auto">${safe(draft.title || "Untitled poem")}</h2>
           <p class="poem-verse" dir="auto">${safe(draft.body || "Your poem will appear here.")}</p></article>`
-            : `<label>Title<input name="title" maxlength="100" value="${safe(draft.title)}" required></label>
-          <label>Poem<textarea name="body" rows="8" maxlength="15000" dir="auto" required></textarea></label>`
+            : `<label>${draft.kind === "post" ? "Post title · optional" : "Title"}<input name="title" maxlength="100" value="${safe(draft.title)}" ${draft.kind === "post" ? "" : "required"}></label>
+          <label>${draft.kind === "post" ? "Post" : "Poem"}<textarea name="body" rows="8" maxlength="15000" dir="auto" required></textarea></label>`
         }
         <label>Language<input name="language" list="poem-languages" maxlength="40" value="${safe(draft.language)}" required></label>
         <datalist id="poem-languages">${languages.map((label) => '<option value="' + label + '"></option>').join("")}</datalist>
-        ${themeFields(draft.themes)}
+        ${draft.kind === "post" ? "" : themeFields(draft.themes)}
         ${error ? '<p class="account-error" role="alert">' + safe(error) + "</p>" : ""}
         <div class="poem-actions"><span>Public · Free to publish</span>
-          <button class="primary">${review ? "Publish poem" : "Review poem"}</button></div>
+          <button class="primary">${review ? (draft.kind === "post" ? "Publish post" : "Publish poem") : draft.kind === "post" ? "Review post" : "Review poem"}</button></div>
       </form>`,
       "writer live-studio",
     );
@@ -539,12 +554,14 @@ export function createPoetry({
     const changed = Object.keys(next).some(
       (key) => JSON.stringify(draft[key]) !== JSON.stringify(next[key]),
     );
-    draft = { id: changed ? "" : draft.id, ...next };
+    draft = { id: changed ? "" : draft.id, kind: draft.kind || "poem", ...next };
   }
 
   async function publish() {
     if (publishing) return;
     capture();
+    if (draft.kind === "post" && !draft.title.trim())
+      draft.title = Array.from(draft.body.trim().split("\n")[0]).slice(0, 100).join("");
     if (draft.themes.length > 3) {
       drawStudio("Choose up to three themes.");
       return;
@@ -572,11 +589,13 @@ export function createPoetry({
       poems = [poem, ...poems.filter((item) => item.id !== poem.id)];
       loaded = true;
       failure = "";
-      draft = { id: "", title: "", language: "English", body: "", themes: [] };
+      const publishedKind = draft.kind;
+      writingDrafts.delete(publishedKind);
+      draft = { id: "", title: "", language: "English", body: "", themes: [], kind: publishedKind };
       if (form.isConnected && panel.open) panel.close();
       goHome();
       await refreshProgress();
-      toast("Poem published");
+      toast(poem.kind === "post" ? "Post published" : "Poem published");
     } catch (error) {
       if (form.isConnected && panel.open) drawStudio(error.message);
       else toast(error.message);
@@ -637,11 +656,12 @@ export function createPoetry({
     try {
       await request(publicationPath(id), { method: "DELETE", authenticated: true });
       poems = poems.filter((poem) => poem.id !== id);
+      onPublicationDeleted(id);
       delete storedPoems()[id];
       save();
       panel.close();
       redraw();
-      toast("Poem deleted");
+      toast("Writing deleted");
     } catch (error) {
       toast(error.message);
     }
@@ -697,6 +717,7 @@ export function createPoetry({
     readComments: (id) => open(id, true),
     likePoem: toggleLike,
     moreComments: (id, cursor) => loadComments(id, cursor),
+    writePost: () => write("", "post"),
     publicProfile: openProfile,
     bookmarkPoem: toggleBookmark,
     sharePoem: share,
@@ -719,9 +740,9 @@ export function createPoetry({
     },
     confirmPoemDelete: (id) =>
       show(
-        "Delete poem?",
-        "<p>Delete this poem from the public feed?</p>" +
-          button("deletePoem:" + id, "Delete poem", "primary"),
+        "Delete writing?",
+        "<p>This removes the writing from your public profile and feed.</p>" +
+          button("deletePoem:" + id, "Delete writing", "primary"),
       ),
     deletePoem,
   };

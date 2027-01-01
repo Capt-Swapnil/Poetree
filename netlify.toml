@@ -1,3 +1,5 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
 [build]
   base = "poetree"
   publish = "dist"
@@ -12,6 +14,11 @@
   to = "/policies.html"
   status = 200
   force = true
+
+[[redirects]]
+  from = "/:username"
+  to = "/index.html"
+  status = 200
 
 [[headers]]
   for = "/*"

@@ -59,6 +59,13 @@ class ProfilesTests(unittest.TestCase):
         self.assertEqual(self.options[0]["ExclusiveStartKey"], self.next_key)
         self.assertFalse(self.options[0]["ScanIndexForward"])
 
+    def test_posts_are_returned_separately_without_being_labeled_poems(self):
+        self.canonical[0]["kind"] = "post"
+        result = self.call()
+        self.assertEqual(result["poems"], [])
+        self.assertEqual(result["posts"][0]["kind"], "post")
+        self.assertEqual(result["posts"][0]["body"], self.canonical[0]["body"])
+
     def test_foreign_author_and_malformed_cursors_are_rejected_before_querying(self):
         for token in (self.token(authorId="other"), self.token(chronology="bad"), self.token(id="bad"), "not-base64", "x" * 601):
             self.assertEqual(self.call(token)["status"], 400)

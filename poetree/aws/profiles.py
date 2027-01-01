@@ -40,7 +40,7 @@ def public_profile_request(event, reply):
         page = None
     publications = None if page is None else []
     if page and page["Items"]:
-        fields = ("id", "authorId", "title", "language", "createdAt", "body", "likeCount", "commentCount", "hidden", "themes")
+        fields = ("id", "authorId", "title", "language", "createdAt", "body", "likeCount", "commentCount", "hidden", "themes", "kind")
         snapshot = database.batch_get_item(RequestItems={poems.name: {
             "Keys": [{"id": row["id"]} for row in page["Items"]], "ConsistentRead": True,
             "ProjectionExpression": ", ".join("#f" + str(i) for i in range(len(fields))),
@@ -54,10 +54,12 @@ def public_profile_request(event, reply):
             if not poem or poem.get("hidden") or poem.get("authorId") != profile_id:
                 continue
             publications.append({**{key: poem[key] for key in ("id", "title", "language", "createdAt", "body")},
-                                 **engagement_counts(poem), "themes": poem.get("themes", [])})
+                                 **engagement_counts(poem), "themes": poem.get("themes", []), "kind": poem.get("kind", "poem")})
     next_key = page.get("LastEvaluatedKey") if page else None
     return reply(200, id=profile_id, name=public.get("name") or "Poetree member", country=public["country"],
-                 bio=public.get("bio", ""), photo=public.get("photo", ""), poems=publications,
+                 username=public.get("username"), bio=public.get("bio", ""), photo=public.get("photo", ""),
+                 poems=[row for row in publications if row["kind"] != "post"] if publications is not None else None,
+                 posts=[row for row in publications if row["kind"] == "post"] if publications is not None else None,
                  cursor=base64.urlsafe_b64encode(json.dumps(next_key).encode()).decode() if next_key else None,
                  **profile_style(public), **progression(public),
                  followerCount=int(public.get("followerCount", 0)), followingCount=int(public.get("followingCount", 0)))

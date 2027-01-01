@@ -24,7 +24,7 @@ def policy_required_route(event):
     route = event["requestContext"]["routeKey"]
     if route.startswith(("GET /chat", "POST /chat")):
         return True
-    if route in ("POST /poems", "POST /poems/{id}/comments", "PUT /poems/{id}/themes", "POST /rooms", "POST /groups", "GET /groups/{id}"):
+    if route in ("PUT /account/username", "POST /poems", "POST /poems/{id}/comments", "PUT /poems/{id}/themes", "POST /rooms", "POST /groups", "GET /groups/{id}"):
         return True
     if route == "PUT /groups/{id}":
         try:

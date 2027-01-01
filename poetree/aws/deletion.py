@@ -50,7 +50,7 @@ def deletion_remove_engagement(row, member):
             actions.append({"Update": {"TableName": poems.name, "Key": typed_values({"id": poem_id}),
                 "UpdateExpression": "ADD #counter :minus", "ConditionExpression": "#counter = :before",
                 "ExpressionAttributeNames": {"#counter": field}, "ExpressionAttributeValues": typed_values({":minus": -1, ":before": before})}})
-            if field == "likeCount" and parent.get("kind") != "classic":
+            if field == "likeCount" and parent.get("kind") not in ("classic", "post"):
                 actions.append({"Delete": {"TableName": messages.name, "Key": typed_values(ranking_key(poem_id, before))}})
                 if before > 1:
                     actions.append({"Put": {"TableName": messages.name, "Item": typed_values(ranking_record(parent, before - 1))}})

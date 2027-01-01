@@ -97,6 +97,13 @@ class ClassicEngagementTests(unittest.TestCase):
         self.assertEqual(self.comment()["status"], 404)
         self.assertEqual(self.writes, [])
 
+    def test_social_post_comments_do_not_award_poem_rewards(self):
+        self.poem["kind"] = "post"
+        self.api["engage_request"].__globals__["contact_blocked"] = lambda *args: False
+        result = self.comment()
+        self.assertEqual((result["status"], result["earned"], self.profile["xp"], self.profile["leaves"]), (201, 0, 0, 0))
+        self.assertNotIn("E#reader", self.entries)
+
     def test_unverified_reader_cannot_comment(self):
         self.profile.pop("verifiedAt")
         self.assertEqual(self.comment()["status"], 409)

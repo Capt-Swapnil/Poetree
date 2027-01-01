@@ -2429,6 +2429,41 @@ dialog.conversation-drawer[open] {
 .poet-bio-empty {
   font-style: italic;
 }
+.social-post-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    16px / 1.7 DM,
+    Arial,
+    sans-serif;
+  margin: 20px 0;
+}
+.writing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reading-room-header > .row {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.poet-username {
+  color: var(--green);
+  font-size: 13px;
+  margin-top: 7px;
+}
+.username-setting {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.username-setting p {
+  margin: 0;
+}
 .poet-counts {
   display: flex;
   gap: 24px;

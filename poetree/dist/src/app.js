@@ -1,3 +1,4 @@
+import { usernameFromPath } from "./username-routes.js";
 import icons from "./icons.js";
 import { createClassics } from "./classics.js";
 import { createProfilePage, profileIdFromHash } from "./profile-page.js";
@@ -266,8 +267,8 @@ function render() {
   }
   if (hasBackend && ((page === "Home" && homeSection === "latest") || page === "Explore")) {
     $("#feed").innerHTML = `<header class="reading-room-header">
-      ${row("<h1>" + (page === "Explore" ? "Explore" : "Your reading room") + "</h1>", button("write:Poem", icon("Feather", 17) + "Write a poem", "primary"))}
-      ${page === "Explore" ? "<p>Newest poems first</p>" + button("nav:Classics", "Browse classic poetry", "link") : '<div class="tabs">' + button("latestPoems", "Latest poems", "on") + button("followingPoems", "Following") + button("nav:Classics", "Classic poetry") + button("communityDemo", "Community demo") + "</div>"}
+      ${row("<h1>" + (page === "Explore" ? "Explore" : "Your reading room") + "</h1>", '<div class="writing-actions">' + button("write:Poem", icon("Feather", 17) + "Write a poem", "primary") + button("write:Post", "Write a post", "outline") + "</div>")}
+      ${page === "Explore" ? "<p>Newest poems first</p>" + button("nav:Classics", "Browse classic poetry", "link") : '<div class="tabs">' + button("latestPoems", "Latest writing", "on") + button("followingPoems", "Following") + button("nav:Classics", "Classic poetry") + button("communityDemo", "Community demo") + "</div>"}
     </header>${setup()}${page === "Explore" ? discovery.html() : poetry.feedHTML(false) + classics.homeHTML()}`;
     document.title = "Poetree · " + page;
     return;
@@ -408,6 +409,19 @@ function welcome(message = "") {
 
 const countryName = (code) => new Intl.DisplayNames(["en"], { type: "region" }).of(code);
 
+function chooseUsername() {
+  if (!account) return welcome();
+  if (!account.country) return countryCheck();
+  if (!policyAcceptance.ensure()) return;
+  show(
+    "Choose your username",
+    '<form id="choose-username" class="form"><label>Username<input name="username" required minlength="3" maxlength="24" pattern="[a-z0-9][a-z0-9_]{1,22}[a-z0-9]" autocomplete="off" autocapitalize="none" placeholder="captain_swapnil"></label><p>Your public profile link will be ' +
+      safe(location.origin) +
+      '/username.</p><small>Use lowercase letters, numbers and underscores. Usernames cannot currently be changed and stay reserved after account deletion to prevent impersonation.</small><button class="primary" type="submit">Choose username</button></form>',
+    "account-dialog",
+  );
+}
+
 function countryCheck(error = "", selection = account?.suggestedCountry) {
   if (!account) return welcome();
   if (account.country) return editProfile();
@@ -443,6 +457,7 @@ function editProfile() {
     editing ? "Edit profile" : "Make it yours",
     `<form id="edit" class="form">
      ${editing ? '<label>Pen name<input name="name" required maxlength="48" value="' + safe(account.name) + '"></label>' : "<p>Add a profile picture and a short bio, or skip this step.</p>"}
+     <div class="username-setting"><strong>Profile link</strong>${account.username ? "<p>" + safe(location.origin + "/" + account.username) + "</p><small>Your username is permanent.</small>" : button("chooseUsername", "Choose a username", "outline")}</div>
      <div class="photo-field"><div id="preview">${avatar(me, 48)}</div>
      ${pickImage("Upload picture", false)}<span class="profile-reset" ${selectedPhoto ? "" : "hidden"}>${button("remove", "Use default", "link", "Use default picture")}</span></div>
      <label>Bio<textarea name="bio" dir="auto" placeholder="A few words about you…" maxlength="240" rows="1" aria-describedby="bio-help">${safe(account.bio)}</textarea><small id="bio-help">Optional · 240 characters</small></label>
@@ -751,8 +766,7 @@ function navigate(where, refreshLive = true) {
           )
           .join(""),
     );
-  if (page === "Profile" && location.hash.startsWith("#poet-"))
-    history.pushState(null, "", location.pathname + location.search);
+  if (page === "Profile" || usernameFromPath(location.pathname)) history.pushState(null, "", "/");
   if (where === "Home") {
     homeSection = "latest";
     tab = "For you";
@@ -896,6 +910,8 @@ function run(act) {
       $("#upload").value = "";
       $(".profile-reset").hidden = true;
       return ($("#preview").innerHTML = defaultAvatar(48));
+    case "chooseUsername":
+      return chooseUsername();
     case "profile":
       return profile(i);
     case "poets":
@@ -1068,6 +1084,7 @@ function run(act) {
           '<button class="primary">Create and invite</button></form>',
       );
     case "write":
+      if (v === "Post" && hasBackend) return poetry.actions.writePost();
       if (v === "Poem" && hasBackend && homeSection === "latest") return poetry.write();
       return write(v);
     case "shuffle":
@@ -1118,6 +1135,11 @@ document.addEventListener("submit", (e) => {
     id = Number(f.dataset.id),
     body = get("body");
   switch (f.id) {
+    case "choose-username":
+      return submitAccount("/username", "PUT", { username: get("username").toLowerCase() }, () => {
+        void profiles.refreshOwn();
+        editProfile(Boolean(account.setup));
+      });
     case "profile-poem-search":
       return profiles.search(f);
     case "classic-search":
@@ -1283,6 +1305,7 @@ document.addEventListener("change", async (e) => {
 const poetry = createPoetry({
   viewProfile: (id) => profiles.open(id),
   onPoemCounts: (id, updates) => profiles.changeCounts(id, updates),
+  onPublicationDeleted: (id) => profiles.removePublication(id),
   request,
   button,
   icon,
@@ -1404,8 +1427,7 @@ const discovery = createDiscovery({
   account: () => account,
   poetry,
   reveal: (q) => {
-    if (page === "Profile" && location.hash.startsWith("#poet-"))
-      history.pushState(null, "", location.pathname + location.search);
+    if (page === "Profile" || usernameFromPath(location.pathname)) history.pushState(null, "", "/");
     query = q;
     page = "Explore";
     panel.close();
@@ -1442,6 +1464,7 @@ const policyAcceptance = createPolicyAcceptance({
   accepted: () => {
     render();
     toast("Policies acknowledged. You can publish and chat.");
+    if (usernameFromPath(location.pathname) || profileIdFromHash(location.hash)) shared();
   },
 });
 
@@ -1499,9 +1522,14 @@ function shared() {
   }
   const id = Number(location.hash.split("read-")[1]);
   if (Number.isInteger(id)) reader(id);
+  else if (usernameFromPath(location.pathname))
+    void profiles.openUsername(usernameFromPath(location.pathname));
   else if (page === "Profile" && !location.hash) navigate("Home", false);
 }
 window.addEventListener("hashchange", shared);
+window.addEventListener("popstate", () => {
+  if (!location.hash) shared();
+});
 void loadAccount().then(() => {
   const notice = accountNotice();
   if (notice) {
