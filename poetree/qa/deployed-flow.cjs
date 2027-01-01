@@ -595,15 +595,38 @@ async function hiddenLine() {
     await admin.locator("#moderation-decision button[type=submit]").click();
     await admin.getByText("Content hidden", { exact: true }).waitFor();
     assert.equal((await call(p, "/poems/" + poemId)).status, 404);
+    const hiddenProfile = read(await api(p, cfg, "/profiles/" + signup.id));
+    assert.ok(!hiddenProfile.poems.some((poem) => poem.id === poemId));
     await admin.locator("#moderation-decision select").selectOption("restore");
     await admin.locator("#moderation-decision textarea").fill("Restore the disposable QA poem.");
     await admin.locator("#moderation-decision button[type=submit]").click();
     await admin.getByText("Content restored", { exact: true }).waitFor();
     ok(await call(p, "/poems/" + poemId));
+    const restoredProfile = read(await api(p, cfg, "/profiles/" + signup.id));
+    assert.equal(restoredProfile.id, signup.id);
+    assert.equal(
+      restoredProfile.poems.find((poem) => poem.id === poemId).body,
+      "A quiet leaf crosses the evening.",
+    );
     console.log(
       "PASS deployed content-report queue, hide/restore decisions, private evidence and public poem visibility.",
     );
     await close(admin);
+    await p.goto(home + "#poet-" + signup.id);
+    await p.locator(".poet-heading h1").filter({ hasText: restoredProfile.name }).waitFor();
+    await p
+      .locator(".poet-publication .poem-verse")
+      .filter({ hasText: "A quiet leaf crosses the evening." })
+      .waitFor();
+    assert.equal(await p.locator("dialog[open]").count(), 0);
+    assert.ok(
+      (await p.locator(".poet-info").textContent()).includes(
+        new Intl.DisplayNames(["en"], { type: "region" }).of(restoredProfile.country),
+      ),
+    );
+    console.log(
+      "PASS deployed public profile page, full canonical poem body, country and hidden/restored publication visibility.",
+    );
     await classicEngagement({
       p,
       admin,
@@ -627,9 +650,11 @@ async function hiddenLine() {
     const entry = new URL(await policyLink.getAttribute("href"), home);
     assert.equal(policyReturn(entry, home), true);
     const policyResponse = await policy.context().request.get(entry.href, {
-      headers: basicPreview
-        ? { Authorization: "Basic " + token }
-        : { "OAI-Sites-Authorization": "Bearer " + token },
+      headers: publicBeta
+        ? {}
+        : basicPreview
+          ? { Authorization: "Basic " + token }
+          : { "OAI-Sites-Authorization": "Bearer " + token },
       maxRedirects: 0,
     });
     assert.ok([200, 301, 302, 307, 308].includes(policyResponse.status()));

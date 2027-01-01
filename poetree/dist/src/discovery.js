@@ -258,6 +258,10 @@ export function createDiscovery({ request, button, safe, redraw, reveal, account
       return search();
     },
     actions: {
+      browsePoets: () => {
+        draft = { ...initial(), kind: "poets" };
+        return search();
+      },
       moreAwsSearch: () => search(true),
       retryAwsSearch: () => search(Boolean(cursor)),
       clearAwsSearch: () => {

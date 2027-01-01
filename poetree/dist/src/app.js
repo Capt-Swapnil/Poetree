@@ -1,5 +1,6 @@
 import icons from "./icons.js";
 import { createClassics } from "./classics.js";
+import { createProfilePage, profileIdFromHash } from "./profile-page.js";
 import { createFeedback } from "./feedback.js";
 import { createPolicyAcceptance } from "./policy-acceptance.js";
 async function request(...args) {
@@ -134,7 +135,9 @@ function nav() {
         button(
           "nav:" + title,
           icon(name, 22) + title + (title === "Messages" ? badge(countUnread()) : ""),
-          title === page ? "active" : "",
+          title === page || (title === "My profile" && page === "Profile" && profiles.isOwn())
+            ? "active"
+            : "",
           title,
         ),
     )
@@ -185,11 +188,13 @@ function right() {
  <p>${prompts[promptIndex]}</p>${button("prompt", icon("Feather", 17) + "Write a poem", "link")}</section>
  <section class="card side">${row("<h2>Poets to follow</h2>", button("poets", "View all", "link"))}
  ${
-   [2, 4, 1, 0, 5, 3]
-     .filter((i) => allowed(i) && !state.following.includes(i))
-     .slice(0, 3)
-     .map((i) => row(user(i, 38), follow(i), "suggest"))
-     .join("") || empty("You follow everyone here.")
+   hasBackend
+     ? poetry.poetsHTML()
+     : [2, 4, 1, 0, 5, 3]
+         .filter((i) => allowed(i) && !state.following.includes(i))
+         .slice(0, 3)
+         .map((i) => row(user(i, 38), follow(i), "suggest"))
+         .join("") || empty("You follow everyone here.")
  }</section>`;
 }
 function composer() {
@@ -246,8 +251,14 @@ function post(p) {
 }
 function render() {
   classics.capture();
+  document.body.classList.toggle("viewing-profile", page === "Profile");
   top();
   right();
+  if (page === "Profile") {
+    $("#feed").innerHTML = profiles.html();
+    document.title = "Poetree · " + profiles.title();
+    return;
+  }
   if (page === "Classics") {
     $("#feed").innerHTML = classics.html();
     document.title = "Poetree · Classics";
@@ -516,6 +527,7 @@ function saveProfile(profile) {
   return submitAccount("/profile", "PUT", profile, () => {
     panel.close();
     toast("Profile ready");
+    void profiles.refreshOwn();
     if (account.policyAcceptance?.required) void policyAcceptance.open();
   });
 }
@@ -739,6 +751,8 @@ function navigate(where, refreshLive = true) {
           )
           .join(""),
     );
+  if (page === "Profile" && location.hash.startsWith("#poet-"))
+    history.pushState(null, "", location.pathname + location.search);
   if (where === "Home") {
     homeSection = "latest";
     tab = "For you";
@@ -758,6 +772,7 @@ function run(act) {
     p = item(i);
   if (Object.hasOwn(policyAcceptance.actions, a)) return policyAcceptance.actions[a]();
   if (Object.hasOwn(poetry.actions, a)) return poetry.actions[a](v, extra.join(":"));
+  if (Object.hasOwn(profiles.actions, a)) return profiles.actions[a](v);
   if (Object.hasOwn(wallet.actions, a)) return wallet.actions[a](v, extra.join(":"));
   if (Object.hasOwn(liveChat.actions, a)) return liveChat.actions[a](v, extra.join(":"));
   if (Object.hasOwn(liveCompetitions.actions, a)) return liveCompetitions.actions[a](v);
@@ -884,6 +899,7 @@ function run(act) {
     case "profile":
       return profile(i);
     case "poets":
+      if (hasBackend) return discovery.actions.browsePoets();
       return show(
         "Discover poets",
         ids()
@@ -1102,6 +1118,8 @@ document.addEventListener("submit", (e) => {
     id = Number(f.dataset.id),
     body = get("body");
   switch (f.id) {
+    case "profile-poem-search":
+      return profiles.search(f);
     case "classic-search":
       classics.search(f);
       return render();
@@ -1263,6 +1281,8 @@ document.addEventListener("change", async (e) => {
   }
 });
 const poetry = createPoetry({
+  viewProfile: (id) => profiles.open(id),
+  onPoemCounts: (id, updates) => profiles.changeCounts(id, updates),
   request,
   button,
   icon,
@@ -1281,6 +1301,23 @@ const poetry = createPoetry({
   setLeaves: (value) => {
     if (account) account.leaves = value;
   },
+});
+const profiles = createProfilePage({
+  request,
+  safe,
+  button,
+  icon,
+  account: () => account,
+  panel,
+  activate: () => {
+    liveChat.stop();
+    page = "Profile";
+  },
+  active: () => page === "Profile",
+  redraw: render,
+  levelMarkup: (profile) => poetry.levelMarkup(profile),
+  likeButton: (poem) => poetry.likeButton(poem),
+  toast,
 });
 const wallet = createWallet({
   request,
@@ -1367,6 +1404,8 @@ const discovery = createDiscovery({
   account: () => account,
   poetry,
   reveal: (q) => {
+    if (page === "Profile" && location.hash.startsWith("#poet-"))
+      history.pushState(null, "", location.pathname + location.search);
     query = q;
     page = "Explore";
     panel.close();
@@ -1437,6 +1476,7 @@ const feedbackButton = $("#feedback-button");
 if (feedbackButton) feedbackButton.disabled = false;
 
 document.addEventListener("input", (event) => {
+  if (event.target.form?.id === "profile-poem-search") profiles.capture(event.target.form);
   if (event.target.form?.id === "classic-search") classics.captureSearch(event.target.form);
   if (event.target.form?.id === "aws-search") discovery.capture(event.target.form);
   if (event.target.form?.id === "poem-studio") poetry.capture();
@@ -1444,6 +1484,11 @@ document.addEventListener("input", (event) => {
 render();
 if (hasBackend) void poetry.load();
 function shared() {
+  const poetId = profileIdFromHash(location.hash);
+  if (poetId) {
+    void profiles.open(poetId, false);
+    return;
+  }
   if (location.hash.startsWith("#classic-")) {
     classics.open(location.hash.slice(9));
     return;
@@ -1454,6 +1499,7 @@ function shared() {
   }
   const id = Number(location.hash.split("read-")[1]);
   if (Number.isInteger(id)) reader(id);
+  else if (page === "Profile" && !location.hash) navigate("Home", false);
 }
 window.addEventListener("hashchange", shared);
 void loadAccount().then(() => {

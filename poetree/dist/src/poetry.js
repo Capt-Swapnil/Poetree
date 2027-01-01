@@ -19,6 +19,8 @@ export function createPoetry({
   policyGate = () => true,
   goHome,
   setLeaves,
+  viewProfile,
+  onPoemCounts = () => {},
 }) {
   let poems = [];
   let cursor = null;
@@ -46,6 +48,26 @@ export function createPoetry({
 
   function author(poem) {
     return button("publicProfile:" + poem.authorId, safe(poem.authorName), "poem-author");
+  }
+  function poetsHTML() {
+    const candidates = [
+      ...new Map(
+        poems
+          .filter((poem) => poem.authorId !== account()?.id && !hiddenAuthor(poem.authorId))
+          .map((poem) => [poem.authorId, poem]),
+      ).values(),
+    ].slice(0, 3);
+    return (
+      candidates
+        .map(
+          (poem) =>
+            '<div class="suggest">' +
+            author(poem) +
+            button("publicProfile:" + poem.authorId, "View profile", "link") +
+            "</div>",
+        )
+        .join("") || '<p class="empty">Meet poets through their published work.</p>'
+    );
   }
 
   async function refreshProgress() {
@@ -167,6 +189,7 @@ export function createPoetry({
   }
 
   function changeCounts(id, updates) {
+    onPoemCounts(id, updates);
     const card = poems.find((poem) => poem.id === id);
     if (card) Object.assign(card, updates);
     if (panel.dataset.poem === id) {
@@ -423,88 +446,16 @@ export function createPoetry({
     }
   }
 
-  async function openProfile(id) {
+  function openProfile(id) {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) return;
-    show("Poet profile", '<p role="status">Loading profile…</p>');
-    const heading = panel.querySelector("#heading");
-    try {
-      const profile = await request("/profiles/" + encodeURIComponent(id));
-      const relation =
-        account() && account().id !== id
-          ? await request("/relationships/" + id, { authenticated: true })
-          : null;
-      if (!heading.isConnected || !panel.open) return;
-      const photo = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(profile.photo)
-        ? '<img alt="" src="' + safe(profile.photo) + '">'
-        : "";
-      const own = account()?.id === id;
-      const banner = ["parchment", "midnight-forest"].includes(profile.banner)
-        ? profile.banner
-        : "default";
-      const layout = ["bookshelf", "creative-wall"].includes(profile.layout)
-        ? profile.layout
-        : "default";
-      const links = (profile.poems || [])
-        .map((poem) =>
-          button(
-            "readPoem:" + poem.id,
-            "<span>" + safe(poem.title) + "</span><small>" + safe(poem.language) + "</small>",
-            "profile-poem",
-          ),
-        )
-        .join("");
-      show(
-        "Poet profile",
-        `<div class="profile-room" data-layout="${layout}">
-          <div class="profile-banner" data-banner="${banner}" aria-hidden="true"></div>
-          <div class="profile-identity"><span class="avatar" style="--size:72px">
-            ${photo || '<span aria-hidden="true">P</span>'}</span>
-            <div><h2>${safe(profile.name)}</h2><p><strong>Country</strong> · ${safe(countryName.of(profile.country))}</p></div>
-          </div>
-          <p><b>${profile.followerCount ?? 0}</b> followers · <b>${profile.followingCount ?? 0}</b> following</p>
-          ${levelMarkup(profile)}
-          <div class="profile-controls">
-            ${!own && !relation?.blocked && !relation?.blockedByOther ? button("liveDm:" + id, "Message", "primary") : ""}
-            ${!own && !relation?.blocked && !relation?.blockedByOther ? button("inviteToGroup:" + id, "Invite to group", "outline") : ""}
-            ${
-              own
-                ? button("edit", "Edit profile", "outline") +
-                  button("wallet", "Profile styles", "primary")
-                : button("walletGift:" + id, icon("Gift", 17) + "Gift Leaves", "outline")
-            }
-          </div>
-          ${
-            relation
-              ? '<div class="profile-controls">' +
-                (relation.blocked || relation.blockedByOther
-                  ? ""
-                  : button(
-                      "socialFollow:" + id,
-                      relation.following ? "Unfollow" : "Follow",
-                      "primary",
-                    )) +
-                button("socialIgnore:" + id, relation.ignored ? "Unignore" : "Ignore", "outline") +
-                button("socialBlock:" + id, relation.blocked ? "Unblock" : "Block", "outline") +
-                "</div>"
-              : ""
-          }
-          <div class="profile-sections">
-            ${profile.bio ? '<section class="profile-about"><h3>About</h3><p dir="auto">' + safe(profile.bio) + "</p></section>" : ""}
-            <section class="profile-publications"><h3>Published poems</h3>
-              ${links ? '<div class="profile-poems">' + links + "</div>" : profile.poems === null ? "<p>Publications are temporarily unavailable.</p>" : "<p>No poems published yet.</p>"}
-            </section>
-          </div>
-        </div>`,
-        "live-profile",
-      );
-    } catch (error) {
-      if (heading.isConnected && panel.open)
-        show("Poet profile", `<p role="alert">${safe(error.message)}</p>`);
-    }
+    capture();
+    return viewProfile(id);
   }
 
   let savingRelationship = false;
   async function changeRelationship(id, action) {
+    if (!account()) return accountMenu();
+    if (!account().country) return verifyCountry();
     if (savingRelationship) return;
     savingRelationship = true;
     try {
@@ -777,6 +728,9 @@ export function createPoetry({
 
   return {
     feedHTML,
+    poetsHTML,
+    levelMarkup,
+    likeButton,
     load,
     bookmarks,
     write,

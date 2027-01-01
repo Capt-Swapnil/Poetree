@@ -65,41 +65,7 @@ def handler(event, _context):
     if route.startswith("GET /competitions"):
         return competition_request(event, None, response)
     if route == "GET /profiles/{id}":
-        profile_id = (event.get("pathParameters") or {}).get("id", "")
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", profile_id):
-            return response(404, error="Profile unavailable.")
-        public = table.get_item(Key={"id": profile_id}, ConsistentRead=True).get("Item", {})
-        if not public.get("verifiedAt"):
-            return response(404, error="Profile unavailable.")
-        try:
-            publications = poems.query(
-                IndexName="ByAuthor", KeyConditionExpression=Key("authorId").eq(profile_id),
-                ScanIndexForward=False, Limit=6,
-            )["Items"]
-        except ClientError as error:
-            details = error.response["Error"]
-            if details["Code"] != "ValidationException" or "backfilling global secondary index" not in details["Message"]:
-                raise
-            recent = poems.query(
-                IndexName="Latest", KeyConditionExpression=Key("feed").eq("public"),
-                FilterExpression=Attr("authorId").eq(profile_id), ScanIndexForward=False, Limit=24,
-            )
-            publications = recent["Items"][:6]
-            if not publications and recent.get("LastEvaluatedKey"):
-                publications = None
-        if publications is not None:
-            visible = visible_poem_ids(publications)
-            publications = [row for row in publications if row["id"] in visible]
-        return response(
-            200, name=public.get("name") or "Poetree member",
-            country=public["country"], bio=public.get("bio", ""), photo=public.get("photo", ""),
-            poems=[{key: poem[key] for key in ("id", "title", "language")} for poem in publications]
-                  if publications is not None else None,
-            **profile_style(public),
-            **progression(public),
-            followerCount=int(public.get("followerCount", 0)),
-            followingCount=int(public.get("followingCount", 0)),
-        )
+        return public_profile_request(event, response)
     claims = context.get("authorizer", {}).get("jwt", {}).get("claims", {})
     if claims.get("token_use") != "id" or str(claims.get("email_verified")).lower() != "true" or not claims.get("sub"):
         return response(403, error="Sign in with a confirmed email.")

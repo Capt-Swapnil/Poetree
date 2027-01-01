@@ -1,0 +1,19 @@
+# Dedicated poet profile pages
+
+Real member profiles now occupy the main website instead of a modal. Stable URLs use `#poet-<account-id>`, support direct links/reload/Back, and can be copied from the page. This does not invent unique username handles from non-unique pen names. Main navigation and search leave the profile URL correctly; the profile remains behind poem/comment, chat, edit and wallet dialogs.
+
+The layout includes a large uploaded picture or default P, owned banner style, name/bio, public follower/following counts and country, XP level/progress, and a publication area. Full poems are the default; Titles and About are optional views. Existing Follow, Message, Gift Leaves, Invite to group, Ignore/Block, owner editing and profile-style controls are preserved. Poem likes/comments reuse the existing AWS actions and keep the profile counters in sync. No online status, view counts, weekly totals, join dates or membership badges are fabricated.
+
+The public profile API now queries the existing ByAuthor index in descending order, twelve rows per page. Opaque cursors bind the author ID, chronology and poem ID. A consistent canonical batch read supplies full bodies, dates and real reaction counts and excludes hidden, missing or reassigned poems. Unprocessed reads return a retryable error. Unverified/deleting/deleted profiles are unavailable. Public responses omit private account fields. No new AWS table, index or service is required.
+
+Search/order controls operate on loaded poems; a visible note explains when older work remains. Pagination preserves loaded rows and deduplicates IDs. Home poet suggestions now use actual published authors, and View all opens AWS poet discovery. Browser-local Community demo interactions remain separate.
+
+Validation:
+
+- 32 Node tests and 78 Python tests passed. Cursor-owner/malformed-input boundaries, full canonical bodies/counts, hidden/missing/foreign-owner poems, retryable partial reads and unavailable accounts are covered.
+- `node qa/profile-layout.cjs` passed against local and deployed assets at 320/390/1440px, using fully intercepted AWS fixtures. Checks include author-click navigation without a dialog, direct/reloaded routes and Back, photo/country/counts, full text, pagination/deduplication, Titles/search/order, likes/comments and count updates, Follow/Ignore/Block, copying a clean link, owner editing, anonymous login prompts and missing-profile handling. These fixture checks create no real accounts or messages. The conversations layout regression also passed.
+- Formatting/whitespace and focused profile/QA lint passed. Full lint still reports the same 11 pre-existing errors in app.js, competitions.js, data.mjs, style.css and deployed-flow.cjs.
+- AWS stack `poetree-accounts` is `UPDATE_COMPLETE`; Netlify deploy `6b372305d815d171e022b406` is ready on the existing public feedback URL.
+- The real `POETREE_QA_PUBLIC=1 POETREE_QA_FIXTURE_ONLY=1 node qa/deployed-flow.cjs` run passed: Cognito login/logout, policy gates, suspend/ban/restore, public profile full-body/country responses and page rendering, hidden/restored publication visibility, classic engagement/rewards, and policy navigation. Generated users/content are removed by its cleanup. An earlier classic test read a cached like after an out-of-band API mutation; the harness now reloads before that assertion. No production cache bypass was added.
+
+Screenshots contain a fictional profile and existing licensed asset imagery: [desktop](../../previews/poetree-profile-page-1440.png), [mobile](../../previews/poetree-profile-page-390.png). Tool installation and exact commands are in [QA README](../qa/README.md). The separate live `deployed-flow.cjs` run verifies real AWS public-profile and hidden/restored publication responses with disposable fixtures.

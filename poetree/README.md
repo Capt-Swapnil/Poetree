@@ -2,6 +2,8 @@
 
 Rooted in words, connected by stories.
 
+Real poet links open dedicated, shareable profile pages at `#poet-<account-id>`, rather than a popup. Pages include a large photo/banner and bio, public country/follower counts, XP level, full poems by default, a compact Titles view, search/order controls and pagination. Follow, Message, Gift Leaves, group invitations, Ignore/Block and owner editing use existing AWS controls. The Home poet-discovery card uses actual published authors instead of community-demo people.
+
 Chat rooms and Messages open one right-docked Conversations workspace. The conversation list is on the right on desktop, beside the selected chat; phones switch between list and chat with a back button. Public rooms, joined groups and personal messages share the list, with search/type filters, invitations and per-thread drafts. Existing AWS chat, image, privacy, Premium-room and moderation APIs are reused. No read receipts or online-presence claims are added.
 
 Poetree Classics is a curated reading collection with Wordsworth, Dickens, Keats and Dickinson. Home highlights the first two; Classics provides full poems inline, search and author filtering. Each reading identifies its historic edition and source. Readers can like and publicly comment through the existing AWS backend; a first comment on each classic earns 5 Leaves and 10 XP once per account. Existing policy, spam and comment moderation controls apply. Historical authors have no member accounts, and classics stay outside member feeds and rankings. Member feed and search cards also display complete poem bodies. See [source provenance](tests/classics-sources.md) and [catalog setup and QA](qa/README.md).

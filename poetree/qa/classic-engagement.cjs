@@ -27,6 +27,9 @@ async function classicEngagement({
     initial.likeCount + 1,
   );
   await p.goto(home + "#classic-" + poem.id);
+  // Likes above were changed through the API. Hash navigation keeps the UI's
+  // short-lived cache, so reload before asserting the external mutation.
+  await p.reload();
   const article = p.locator('[data-classic="' + poem.id + '"]');
   await article.locator(".classic-like[aria-pressed=true]").waitFor();
   assert.deepEqual(await article.locator(".classic-verse p").allTextContents(), poem.stanzas);
