@@ -47,3 +47,7 @@ Use Node's built-in test runner and name test files `*.test.mjs`. Backend unit t
 There is no commit history from which to infer conventions. Use concise, imperative subjects, such as `Add initial project structure`, and keep each commit focused.
 
 Pull requests should explain the change, its purpose, and validation performed. Link related issues when applicable, and include screenshots for visible interface changes. Explicitly identify checks that could not be run.
+
+## Release Workflow
+
+Keep Netlify as the frontend host. Test changes locally, using mocked AWS calls for browser QA where appropriate, and push completed source changes to GitHub. Deploy only when the user explicitly asks: implementation, testing and GitHub-push requests do not authorize Netlify production/preview uploads or AWS releases. Earlier deployment permissions do not authorize future releases. Do not enable automatic deployments or trigger deploy hooks as part of a normal push. When deployment has not been requested, report that changes are tested and pushed but not deployed.
