@@ -112,7 +112,7 @@ The opening landscape was generated for Poetree. The tree and botanical sprig ar
 - [7.jpg](https://images.unsplash.com/photo-1519682337058-a94d519337bc)
 - [8.jpg](https://images.unsplash.com/photo-1470252649378-9c29740c9fa8)
 
-## Chat unread state and ownership (pending release)
+## Chat unread state and ownership
 
 The Messages badge uses authenticated AWS unread counts for private conversations, joined groups and public rooms previously opened by the member. It refreshes every 30 seconds while visible; opening an active chat records a private read position after rendering its messages. Failed acknowledgements leave the count intact and retry. Read positions are never shown to senders. Own messages, hidden messages, ignored/blocked authors, closed groups/rooms and inaccessible conversations are excluded. Existing unsequenced history stays readable and is treated as already read when tracking is first released.
 
@@ -120,4 +120,4 @@ Messages receive a monotonic per-conversation sequence in the same DynamoDB tran
 
 Group creators are their group's owner/moderator. They can remove members and hide/restore messages with a recorded reason. Public-room creators moderate their own rooms. The six official rooms are assigned to the stable member ID for verified `@captain_swapnil` in `aws/official-room-owner.json`; usernames or display names never grant roles. This grants room access only, not global administrator privileges. Owner moderation cannot restore or relabel content hidden by site moderators.
 
-These changes reuse existing AWS services/tables and add no service subscription. They are tested locally and pushed to GitHub, but require a separately requested AWS and frontend release to become live. See [verification and endpoints](tests/chat-unread-moderation-qa.md).
+These changes reuse existing AWS services/tables and add no service subscription. The owner-requested AWS and Netlify release is recorded in the verification document. Future releases still require a new explicit deployment request. See [verification and endpoints](tests/chat-unread-moderation-qa.md).

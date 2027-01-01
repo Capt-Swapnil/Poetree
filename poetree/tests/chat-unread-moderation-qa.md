@@ -1,6 +1,6 @@
 # Private unread state, profile photos and scoped moderation
 
-Status: local source changes only. No Netlify upload, AWS deployment, production message send or live role mutation was performed. GitHub pushes remain separate from deployment. The one production lookup read the public `@captain_swapnil` profile to bind the requested room owner by immutable member ID.
+Initial implementation was tested locally and pushed without deployment. After the owner explicitly requested deployment, AWS stack `poetree-accounts` reached `UPDATE_COMPLETE` and Netlify production deploy `6b377e1476301b420d6978af` reached `ready` at https://poetreecaptain.netlify.app/. One Netlify production deployment released runtime commit `eceda415b7385f2b6327ddf54fb4efd5764c0d34`. GitHub pushes remain separate from future deployment requests. The official-room owner is bound to the verified public `@captain_swapnil` profile by immutable member ID.
 
 ## API and storage
 
@@ -26,7 +26,8 @@ The six official rooms (`cafe`, `midnight`, `writers`, `open-mic`, `global`, `bo
 - The existing local profile/Settings suite also passed, including username aliases, owner editing, post visibility, privacy saves, guest isolation and narrow layouts.
 - Backend tests cover canonical counts across multiple pages, images, visibility filters, snapshot-arrival races, future/invalid/unauthorized acknowledgements, guard failures, old/new pagination, send retry idempotency, profile lookup failure, stable-ID roles, group-owner boundaries, audits, and image visibility.
 - JS/deployment-script syntax and whitespace checks pass. Focused chat/QA lint reports informational template-style suggestions only. Existing unrelated full-lint findings remain unchanged.
-- Live AWS integration was intentionally not tested or deployed under the owner's local-test/push-only workflow. A future release must update AWS before the frontend, then run authorized live checks. Fixture cleanup removes private user partitions and never rewinds shared conversation sequences.
+- Authorized live checks passed: private unread totals; duplicate-send receipts; own-message exclusion; preview reads that do not clear counts; acknowledgement retries and snapshot-arrival races; invalid future watermarks; persistence/reopening in the actual UI; current profile photos; official-room owner binding and non-owner denial; scoped group hide/restore retries and membership removal. Existing login/moderation, username/post, classics and policy regression checks passed with no browser runtime errors.
+- Live AWS integration was initially deferred under the local-test/push-only workflow. The later explicit deployment request authorized AWS-first release and disposable-account live checks. `qa/chat-unread-live.cjs` is called by the existing full runner; it uses only that runner’s generated fixture accounts. Cleanup removes only known fixture private threads/groups and user partitions, and never rewinds shared conversation sequences.
 
 Screenshots below contain only fictional local fixtures.
 

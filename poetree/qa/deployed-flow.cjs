@@ -1,6 +1,7 @@
 const { appReturn, policyReturn, redactError } = require("./navigation.cjs");
 const { waitForPrivateAccess } = require("./private-access.cjs");
 const { classicEngagement, cleanupClassicEngagement } = require("./classic-engagement.cjs");
+const { chatUnreadLive } = require("./chat-unread-live.cjs");
 const { chromium } = require("playwright");
 const { randomBytes } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
@@ -196,6 +197,7 @@ async function hiddenLine() {
     reports = [];
   const sentMessages = [];
   const claimedUsernames = [];
+  const cleanupThreads = [];
   let signup,
     signupCreated = false;
   const resource = (id) =>
@@ -751,6 +753,15 @@ async function hiddenLine() {
     console.log(
       "PASS live settings page/reload, username change UI, permanent old-link ownership, return to own alias and canonical clean profile links.",
     );
+    await chatUnreadLive({
+      p,
+      admin,
+      call,
+      read,
+      home,
+      cleanupThreads,
+      output: join(screenshotDir, "poetree-live-unread-photos.png"),
+    });
     await classicEngagement({
       p,
       admin,
@@ -844,6 +855,20 @@ async function hiddenLine() {
         ConsistentRead: true,
       }).Item;
       if (row?.owner?.S === claim.owner) drop(chat, key);
+    }
+    for (const fixture of cleanupThreads) {
+      const own = fixture.participants
+        ? fixture.participants.every((id) => users.some((user) => user.id === id)) &&
+          fixture.thread === "d." + [...fixture.participants].sort().join(".")
+        : users.some((user) => user.id === fixture.owner) &&
+          aws("dynamodb", "get-item", {
+            TableName: chat,
+            Key: { thread: { S: fixture.thread }, entry: { S: "META" } },
+            ConsistentRead: true,
+          }).Item?.owner?.S === fixture.owner;
+      if (!own) continue;
+      for (const row of query(chat, "thread", fixture.thread))
+        drop(chat, { thread: row.thread, entry: row.entry });
     }
     for (const id of reports) {
       const rows = query(chat, "thread", "REPORT#" + id),
